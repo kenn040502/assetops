@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('New user')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('users')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <h1>New user</h1>
+        </header>
+        <section class="card narrow">
+            <form th:action="@{/admin/users}" th:object="${form}" method="post" class="form" novalidate>
+                <p class="alert alert-error" role="alert" th:if="${#fields.hasErrors('*')}">Please correct the highlighted fields.</p>
+                <div class="field">
+                    <label for="email">Email</label>
+                    <input id="email" type="email" th:field="*{email}" autocomplete="off" required
+                           th:attr="aria-invalid=${#fields.hasErrors('email')}, aria-describedby=${#fields.hasErrors('email')} ? 'email-error' : null">
+                    <p id="email-error" class="field-error" th:if="${#fields.hasErrors('email')}" th:errors="*{email}">error</p>
+                </div>
+                <div class="field">
+                    <label for="displayName">Display name</label>
+                    <input id="displayName" type="text" th:field="*{displayName}" required
+                           th:attr="aria-invalid=${#fields.hasErrors('displayName')}">
+                    <p class="field-error" th:if="${#fields.hasErrors('displayName')}" th:errors="*{displayName}">error</p>
+                </div>
+                <div class="field">
+                    <label for="role">Role</label>
+                    <select id="role" th:field="*{role}">
+                        <option th:each="r : ${roles}" th:value="${r}" th:text="${r.label()}">Role</option>
+                    </select>
+                    <p class="field-error" th:if="${#fields.hasErrors('role')}" th:errors="*{role}">error</p>
+                </div>
+                <div class="field">
+                    <label for="password">Initial password</label>
+                    <input id="password" type="password" th:field="*{password}" autocomplete="new-password" required
+                           minlength="12" th:attr="aria-invalid=${#fields.hasErrors('password')}">
+                    <p class="hint">At least 12 characters. Share it with the user through a secure channel.</p>
+                    <p class="field-error" th:if="${#fields.hasErrors('password')}" th:errors="*{password}">error</p>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Create user</button>
+                    <a class="btn btn-ghost" th:href="@{/admin/users}">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# Build output
+target/
+*.war
+*.class
+
+# Secrets and local environment
+.env
+*.local.yml
+application-local.yml
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+bin/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

@@ -1,0 +1,114 @@
+# AssetOps architecture and decisions
+
+This document records how the system is structured and why. It is updated at the end of each
+implementation phase. The full product specification is in [specification.md](specification.md).
+
+## Shape: a modular monolith
+
+```mermaid
+flowchart LR
+  U[Browser] --> W[Spring MVC + Thymeleaf]
+  C[API clients] --> A[REST API /api/v1]
+  W --> S[Domain services]
+  A --> S
+  S --> R[Spring Data JPA repositories]
+  R --> D[(MySQL 8.4)]
+  F[Flyway migrations] --> D
+```
+
+One deployable WAR, organised by business domain rather than by technical layer:
+
+| Package | Responsibility |
+|---|---|
+| `config` | Typed settings (`AssetOpsProperties`), clock, demo-profile seeding |
+| `security` | Filter chain, login, principal, problem responses for 401/403, session revocation |
+| `user` | Accounts, roles, admin user management, `/api/v1/me` |
+| `common` | Shared base entity, exceptions, business calendar, exception-to-response mapping |
+| `reporting` | Dashboard (metrics arrive in Phase 5) |
+| `asset`, `maintenance`, `workorder`, `inspection`, `audit` | Added in later phases |
+
+Each domain package contains its own controller(s), service, repository, entity and DTOs.
+Controllers stay thin; **services own business rules and transaction boundaries**; repositories
+only persist. Browser (MVC) and REST controllers call the same services, so rules cannot drift
+between the two interfaces.
+
+## Decision log
+
+### ADR-01 Monolith instead of microservices
+A maintenance team's workload is modest and the domain is tightly coupled (work orders reference
+assets, plans and users in one transaction). A single deployable gives ACID transactions across
+these aggregates, one database to back up and a simple local setup. Package boundaries keep the
+code modular so a module could be extracted later if it ever needed independent scaling.
+
+### ADR-02 Flyway owns the schema; Hibernate only validates
+`spring.jpa.hibernate.ddl-auto=validate`. Every schema change is a reviewed, versioned SQL
+migration, and the application refuses to start if entities and schema disagree. Integration
+tests start from an empty MySQL container, so each test run proves migrations work on a clean
+instance.
+
+### ADR-03 Real MySQL in tests (Testcontainers), not H2
+Behaviour that matters here (unique keys, CHECK constraints, locking, isolation, time zones)
+differs between H2 and MySQL. Unit tests (`*Test`, Surefire) need no Docker; integration tests
+(`*IT`, Failsafe) run against `mysql:8.4`. `./mvnw verify` runs both.
+
+### ADR-04 Session authentication with CSRF everywhere
+The primary client is a server-rendered browser UI, so a server-side session with an
+`HttpOnly`, `SameSite=Lax` cookie is the simplest secure option. CSRF protection is **not**
+disabled for `/api/**`, because a logged-in browser can call the API too. Non-browser clients
+(optional Phase 7) will receive separately scoped, revocable credentials rather than a global
+CSRF exemption or shared admin passwords.
+
+### ADR-05 Authorization in depth
+URL rules in `SecurityConfig` are a coarse first guard (e.g. `/admin/**` requires ADMIN).
+Every service method that mutates data carries `@PreAuthorize`, and object-level rules
+(e.g. a technician may act only on orders assigned to them) are checked inside services
+against the principal's database id. Hiding a button is never treated as authorization;
+tests call services directly to prove the service layer denies on its own.
+
+### ADR-06 Immediate effect of account changes
+When an admin disables a user, changes their role or resets their password, the service publishes
+`UserAccessChangedEvent`; after the transaction commits, `SessionRevocationListener` expires that
+user's sessions through Spring Security's `SessionRegistry`. Their next request returns to the login
+page (or 401 for the API). Limitation: the registry is in-memory, so this holds for a single
+application instance; a clustered deployment would need a shared session store (e.g. Spring Session JDBC).
+
+### ADR-07 API errors as RFC 9457 problem details
+`ApiExceptionHandler` maps domain exceptions to `application/problem+json`:
+`NotFoundException`→404, `ConflictException` and optimistic-lock failures→409,
+`BusinessRuleException` and Bean Validation→400, access denied→403. Unauthenticated API calls get
+a 401 problem rather than a redirect to the login page. Unexpected errors are logged and returned
+as a generic 500 without internals. Browser pages use a safe HTML error page that never shows
+stack traces or exception messages (`server.error.include-*: never`).
+
+### ADR-08 Time: UTC storage, Asia/Kuching business date
+Timestamps are `Instant`s stored in `DATETIME(6)` as UTC (`hibernate.jdbc.time_zone=UTC`, JDBC
+`connectionTimeZone=UTC`). Business-date rules (due dates, overdue) use `BusinessCalendar.today()`,
+which evaluates an injectable `Clock` in the configured `assetops.business-timezone`
+(default `Asia/Kuching`, UTC+8). Tests use a fixed clock to check the local-midnight boundary.
+
+### ADR-09 Optimistic locking on mutable entities
+Mutable entities extend `AuditableEntity`, which carries a JPA `@Version`. Edit forms round-trip
+the version the user saw; a stale submission is rejected with 409 instead of overwriting someone
+else's change.
+
+### ADR-10 Server-side rendering without JavaScript dependence
+Thymeleaf templates with a single hand-written stylesheet; every workflow is a plain HTML form
+post, so the application works with JavaScript disabled. A strict Content-Security-Policy
+(`script-src 'self'`, no inline scripts or styles) is enabled from the start, which keeps
+future pages honest.
+
+### ADR-11 Demo data only in an explicit profile
+`DemoDataSeeder` runs only with the `demo` profile, is idempotent, and takes its password from
+`DEMO_USER_PASSWORD` (refusing to start if it is missing or shorter than 12 characters). Without
+the profile the database contains no known accounts.
+
+### ADR-12 Executable WAR
+Packaging is `war` with `spring-boot-starter-tomcat` in `provided` scope. The same artefact runs
+with `java -jar` (embedded Tomcat 10.1, used by Docker) and deploys to an external Tomcat 10.1
+(`SpringBootServletInitializer`). External-Tomcat deployment is verified in Phase 6.
+
+## Technologies deliberately not used
+MongoDB, MSSQL, AngularJS, Vue and Node are not included; they would add surface area without
+serving a requirement. The design could accommodate them: repositories isolate persistence (an
+MSSQL dialect would mainly need migration scripts translated), and the versioned REST API is the
+integration point for any separate SPA front end.

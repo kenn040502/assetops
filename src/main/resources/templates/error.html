@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Error')}"></head>
+<body class="login-page">
+<!--/* Safe error page: shows a status and a curated message, never stack traces or exception details. */-->
+<main id="main" class="login-card">
+    <p class="error-code" th:text="${status} ?: 'Error'">500</p>
+    <h1 th:switch="${status}">
+        <span th:case="403">You don't have access to this page</span>
+        <span th:case="404">Page not found</span>
+        <span th:case="409">This action conflicts with the current state</span>
+        <span th:case="400">The request was invalid</span>
+        <span th:case="*">Something went wrong</span>
+    </h1>
+    <!--/* Only messages set deliberately by WebExceptionHandler are shown (Boot's own are suppressed by include-message: never). */-->
+    <p class="muted" th:if="${(status == 404 or status == 409) and !#strings.isEmpty(message) and message != 'No message available'}"
+       th:text="${message}">Details</p>
+    <p><a class="btn btn-primary" th:href="@{/}">Back to dashboard</a></p>
+</main>
+</body>
+</html>

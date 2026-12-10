@@ -1,0 +1,7 @@
+# Local development against a MySQL you run yourself (e.g. `docker compose up db` with a published port override).
+spring:
+  thymeleaf:
+    cache: false
+logging:
+  level:
+    com.portfolio.assetops: DEBUG

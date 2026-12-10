@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('Dashboard')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('dashboard')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <div>
+                <h1>Dashboard</h1>
+                <p class="muted">
+                    Signed in as <strong sec:authentication="principal.displayName">User</strong>
+                    (<span th:text="${#authentication.principal.role.label()}">Role</span>).
+                    Business date: <time th:datetime="${businessDate}"
+                                         th:text="${#temporals.format(businessDate, 'EEE d MMM yyyy')}">today</time>
+                    (<span th:text="${businessZone}">Asia/Kuching</span>).
+                </p>
+            </div>
+        </header>
+
+        <section class="card" aria-labelledby="perm-heading">
+            <h2 id="perm-heading">Your permissions</h2>
+            <table class="table">
+                <thead>
+                <tr><th scope="col">Action</th><th scope="col">Allowed</th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="p : ${permissions}">
+                    <td th:text="${p.action}">Action</td>
+                    <td>
+                        <span th:if="${p.allowed}" class="badge badge-green">Yes</span>
+                        <span th:unless="${p.allowed}" class="badge badge-grey">No</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+            <p class="muted small">Permissions are enforced on the server for every request, including object-level checks.</p>
+        </section>
+    </main>
+</div>
+</body>
+</html>

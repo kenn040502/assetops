@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:fragment="head(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · AssetOps'">AssetOps</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="icon" th:href="@{/images/favicon.svg}" type="image/svg+xml">
+</head>
+<body>
+
+<!--/* Sidebar navigation. Items are shown per role for usability only; every route is
+     authorized on the server regardless of what the menu shows. */-->
+<aside th:fragment="sidebar(active)" class="sidebar" aria-label="Main navigation">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="brand">
+        <span class="brand-mark" aria-hidden="true">AO</span>
+        <span class="brand-name">AssetOps</span>
+    </div>
+    <nav>
+        <ul class="nav">
+            <li><a th:href="@{/}" th:classappend="${active == 'dashboard'} ? 'active'"
+                   th:attr="aria-current=${active == 'dashboard'} ? 'page' : null">Dashboard</a></li>
+        </ul>
+        <th:block sec:authorize="hasRole('ADMIN')">
+            <p class="nav-heading">Administration</p>
+            <ul class="nav">
+                <li><a th:href="@{/admin/users}" th:classappend="${active == 'users'} ? 'active'"
+                       th:attr="aria-current=${active == 'users'} ? 'page' : null">Users</a></li>
+            </ul>
+        </th:block>
+    </nav>
+    <div class="sidebar-footer" sec:authorize="isAuthenticated()">
+        <div class="who">
+            <span class="who-name" sec:authentication="principal.displayName">User</span>
+            <span class="who-role" th:text="${#authentication.principal.role.label()}">Role</span>
+        </div>
+        <form th:action="@{/logout}" method="post">
+            <button type="submit" class="btn btn-ghost btn-small">Sign out</button>
+        </form>
+    </div>
+</aside>
+
+<!--/* Flash messages after redirects */-->
+<div th:fragment="flash">
+    <p class="alert alert-success" role="status" th:if="${success}" th:text="${success}">Saved.</p>
+    <p class="alert alert-error" role="alert" th:if="${failure}" th:text="${failure}">Failed.</p>
+</div>
+
+</body>
+</html>

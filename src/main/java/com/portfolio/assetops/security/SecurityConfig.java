@@ -1,0 +1,119 @@
+package com.portfolio.assetops.security;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandlerImpl;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
+import org.springframework.security.web.session.SessionInformationExpiredStrategy;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+
+/**
+ * One filter chain for browser pages and the JSON API.
+ *
+ * <ul>
+ *   <li>Session authentication with BCrypt-hashed passwords; no public registration.</li>
+ *   <li>CSRF protection stays enabled for every state-changing request, including
+ *       {@code /api/**}, because browser sessions can call the API. External clients will
+ *       get separately scoped credentials in a later phase rather than a CSRF exemption.</li>
+ *   <li>API requests receive RFC 9457 problem JSON (401/403) instead of login redirects.</li>
+ *   <li>URL rules are coarse guards; fine-grained and object-level rules are enforced in
+ *       services with {@code @PreAuthorize} and explicit ownership checks.</li>
+ * </ul>
+ */
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+public class SecurityConfig {
+
+    private static final String CONTENT_SECURITY_POLICY = String.join("; ",
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self'",
+            "img-src 'self' data:",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'");
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ProblemResponseWriter problems,
+                                            SessionRegistry sessionRegistry) throws Exception {
+        RequestMatcher api = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
+
+        http
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
+                .requestMatchers("/login", "/error").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                .requestMatchers("/admin/**").hasRole("ADMIN")
+                .anyRequest().authenticated())
+            .formLogin(form -> form
+                .loginPage("/login")
+                .defaultSuccessUrl("/", false)
+                .failureUrl("/login?error"))
+            .logout(logout -> logout
+                .logoutUrl("/logout")
+                .logoutSuccessUrl("/login?logout")
+                .deleteCookies("JSESSIONID"))
+            // Explicit fallbacks matter: with a single registered mapping Spring Security applies
+            // it to every request, which would send JSON problems to browser pages.
+            .exceptionHandling(ex -> ex
+                .defaultAuthenticationEntryPointFor(problems, api)
+                .defaultAuthenticationEntryPointFor(new LoginUrlAuthenticationEntryPoint("/login"),
+                        AnyRequestMatcher.INSTANCE)
+                .defaultAccessDeniedHandlerFor(problems, api)
+                .defaultAccessDeniedHandlerFor(new AccessDeniedHandlerImpl(), AnyRequestMatcher.INSTANCE))
+            .sessionManagement(session -> session
+                .sessionFixation(fixation -> fixation.migrateSession())
+                .maximumSessions(-1)
+                .sessionRegistry(sessionRegistry)
+                .expiredSessionStrategy(expiredSessionStrategy(problems, api)))
+            .headers(headers -> headers
+                .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.SAME_ORIGIN)));
+
+        return http.build();
+    }
+
+    /** Expired sessions (e.g. after an admin disabled the account) get 401 on the API, a login redirect otherwise. */
+    private static SessionInformationExpiredStrategy expiredSessionStrategy(ProblemResponseWriter problems,
+                                                                            RequestMatcher api) {
+        return event -> {
+            var request = event.getRequest();
+            var response = event.getResponse();
+            if (api.matches(request)) {
+                problems.commence(request, response, null);
+            } else {
+                response.sendRedirect(request.getContextPath() + "/login?expired");
+            }
+        };
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    /** Keeps the session registry in sync with container session destruction. */
+    @Bean
+    HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
+    }
+}

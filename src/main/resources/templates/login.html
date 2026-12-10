@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Sign in')}"></head>
+<body class="login-page">
+<main id="main" class="login-card">
+    <div class="brand brand-large">
+        <span class="brand-mark" aria-hidden="true">AO</span>
+        <span class="brand-name">AssetOps</span>
+    </div>
+    <p class="muted">Asset &amp; maintenance management</p>
+
+    <p class="alert alert-error" role="alert" th:if="${param.error}">
+        Sign-in failed. Check your email and password, or contact an administrator if your account is disabled.
+    </p>
+    <p class="alert alert-success" role="status" th:if="${param.logout}">You have been signed out.</p>
+    <p class="alert alert-warning" role="status" th:if="${param.expired}">
+        Your session ended because your account was changed. Please sign in again.
+    </p>
+
+    <form th:action="@{/login}" method="post" class="form">
+        <div class="field">
+            <label for="username">Email</label>
+            <input id="username" name="username" type="email" autocomplete="username" required autofocus>
+        </div>
+        <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+    </form>
+    <p class="fine-print">Portfolio demonstration with synthetic data only. Not affiliated with any employer's systems.</p>
+</main>
+</body>
+</html>
