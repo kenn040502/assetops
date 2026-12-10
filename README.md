@@ -114,7 +114,7 @@ only V3, the 13 existing assets were kept, and the demo seed added the work orde
 - tech1's list showed only their 3 orders, against 7 for the supervisor.
 
 In MySQL the order was VERIFIED at version 4, with five events (CREATED, ASSIGNED, STARTED, COMPLETED,
-VERIFIED) attributed to the right users.
+VERIFIED) attributed to the right users. GitHub Actions run 48580100791 passed on the Phase 3 commit (`5b902aa`).
 
 ## Quick start (Docker)
 
