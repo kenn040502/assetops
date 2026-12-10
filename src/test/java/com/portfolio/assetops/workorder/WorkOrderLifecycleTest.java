@@ -136,6 +136,7 @@ class WorkOrderLifecycleTest {
 
     private static BusinessCalendar calendarAt(String utc) {
         return new BusinessCalendar(Clock.fixed(Instant.parse(utc), ZoneOffset.UTC),
-                new AssetOpsProperties(ZoneId.of("Asia/Kuching"), new AssetOpsProperties.Demo(null)));
+                new AssetOpsProperties(ZoneId.of("Asia/Kuching"), new AssetOpsProperties.Demo(null),
+                AssetOpsProperties.Maintenance.defaults()));
     }
 }

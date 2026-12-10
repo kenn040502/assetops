@@ -35,6 +35,11 @@
                         <dd th:text="${#temporals.format(order.dueDate, 'EEE d MMM yyyy')}">date</dd>
                         <dt>Assignee</dt>
                         <dd th:text="${order.assigneeName} ?: 'Unassigned'">Name</dd>
+                        <th:block th:if="${order.planId}">
+                            <dt>Maintenance plan</dt>
+                            <dd><a th:href="@{/maintenance-plans/{id}(id=${order.planId})}" th:text="'Plan #' + ${order.planId}">Plan</a>,
+                                occurrence of <span th:text="${#temporals.format(order.scheduledFor, 'd MMM yyyy')}">date</span></dd>
+                        </th:block>
                         <dt>Created by</dt>
                         <dd th:text="${order.createdByName}">Name</dd>
                         <th:block th:if="${order.completionNotes}">

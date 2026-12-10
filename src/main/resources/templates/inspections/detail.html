@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Inspection #' + ${inspection.id})}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('inspections')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/inspections}">Inspections</a> / <span th:text="'#' + ${inspection.id}">#1</span></p>
+        <header class="page-header">
+            <div>
+                <h1>
+                    <span th:text="'Inspection #' + ${inspection.id}">Inspection #1</span> of
+                    <a class="mono" th:href="@{/assets/{id}(id=${inspection.assetId})}" th:text="${inspection.assetCode}">P-101</a>
+                </h1>
+                <p><span class="badge" th:classappend="${inspection.outcome.badge()}" th:text="${inspection.outcome.label()}">Fail</span></p>
+            </div>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <div class="two-col">
+            <section class="card">
+                <h2>Details</h2>
+                <dl class="details">
+                    <dt>Asset</dt>
+                    <dd th:text="${inspection.assetCode + ' · ' + inspection.assetName + ' (' + inspection.siteCode + ')'}">Asset</dd>
+                    <dt>Inspected</dt>
+                    <dd th:text="${#temporals.format(@businessCalendar.toBusinessTime(inspection.inspectedAt), 'EEE d MMM yyyy HH:mm')}">time</dd>
+                    <dt>Inspector</dt>
+                    <dd th:text="${inspection.inspectorName}">Name</dd>
+                    <dt>Observations</dt>
+                    <dd class="prewrap" th:text="${inspection.notes} ?: 'None recorded'">notes</dd>
+                    <th:block th:if="${inspection.correctiveOrderId}">
+                        <dt>Corrective order</dt>
+                        <dd><a th:href="@{/work-orders/{id}(id=${inspection.correctiveOrderId})}"
+                               th:text="'Work order #' + ${inspection.correctiveOrderId}">#1</a></dd>
+                    </th:block>
+                </dl>
+            </section>
+
+            <!--/* Corrective action: only for failures without one, and only managers. The server enforces both. */-->
+            <section class="card" aria-labelledby="corrective-heading" th:if="${inspection.outcome.name() == 'FAIL'}">
+                <h2 id="corrective-heading">Corrective action</h2>
+                <p th:if="${inspection.correctiveOrderId}" class="muted">
+                    A corrective work order has been raised. An inspection can have only one.
+                </p>
+                <p th:if="${inspection.awaitingCorrection and !canManage}" class="muted">
+                    Awaiting a supervisor to raise a corrective work order.
+                </p>
+                <form th:if="${inspection.awaitingCorrection and canManage}" th:object="${form}"
+                      th:action="@{/inspections/{id}/corrective-order(id=${inspection.id})}" method="post" class="form" novalidate>
+                    <p class="alert alert-error" role="alert" th:if="${#fields.hasErrors('*')}" th:text="${#fields.hasGlobalErrors()} ? ${#fields.globalErrors()[0]} : 'Please correct the highlighted fields.'">error</p>
+                    <input type="hidden" th:field="*{version}">
+                    <div class="field">
+                        <label for="description">Description <span class="muted">(defaults to the observations)</span></label>
+                        <textarea id="description" th:field="*{description}" rows="3" maxlength="2000"></textarea>
+                    </div>
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="priority">Priority</label>
+                            <select id="priority" th:field="*{priority}">
+                                <option th:each="p : ${priorities}" th:value="${p}" th:text="${p.label()}">Priority</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="dueDate">Due date</label>
+                            <input id="dueDate" type="date" th:field="*{dueDate}" required
+                                   th:attr="aria-invalid=${#fields.hasErrors('dueDate')}">
+                            <p class="field-error" th:if="${#fields.hasErrors('dueDate')}" th:errors="*{dueDate}">error</p>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="assigneeId">Assign to <span class="muted">(optional)</span></label>
+                        <select id="assigneeId" th:field="*{assigneeId}">
+                            <option value="">Leave unassigned</option>
+                            <option th:each="t : ${technicians}" th:value="${t.id}" th:text="${t.displayName}">Tech</option>
+                        </select>
+                        <p class="field-error" th:if="${#fields.hasErrors('assigneeId')}" th:errors="*{assigneeId}">error</p>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Create corrective work order</button>
+                </form>
+            </section>
+        </div>
+    </main>
+</div>
+</body>
+</html>

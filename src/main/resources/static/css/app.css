@@ -159,3 +159,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     .table { display: block; overflow-x: auto; }
     .two-col, .field-row { grid-template-columns: 1fr; }
 }
+
+/* Phase 4 */
+.link-list { list-style: none; padding: 0; margin: 1rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.radio-row { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.radio-row label { font-weight: normal; display: inline-flex; align-items: center; gap: .35rem; }

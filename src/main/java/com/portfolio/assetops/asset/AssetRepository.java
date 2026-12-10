@@ -15,6 +15,8 @@ public interface AssetRepository extends JpaRepository<Asset, Long>, JpaSpecific
 
     boolean existsByAssetCode(String assetCode);
 
+    Optional<Asset> findByAssetCode(String assetCode);
+
     /** Loads the site in the same query: list pages show site code/name for every row (no N+1). */
     @Override
     @EntityGraph(attributePaths = "site")

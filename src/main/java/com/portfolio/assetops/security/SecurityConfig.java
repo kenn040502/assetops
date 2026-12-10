@@ -78,6 +78,17 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/work-orders/*/start", "/work-orders/*/complete",
                         "/api/v1/work-orders/*/start", "/api/v1/work-orders/*/complete")
                     .hasRole("TECHNICIAN")
+                // Maintenance plans: anyone signed in reads; managers create, edit and generate.
+                .requestMatchers("/maintenance-plans/new", "/maintenance-plans/*/edit").hasAnyRole(MANAGER_ROLES)
+                .requestMatchers(HttpMethod.POST, "/maintenance-plans", "/maintenance-plans/*",
+                        "/maintenance-plans/*/generate", "/api/v1/maintenance-plans",
+                        "/api/v1/maintenance-plans/*/generate")
+                    .hasAnyRole(MANAGER_ROLES)
+                .requestMatchers(HttpMethod.PATCH, "/api/v1/maintenance-plans/*").hasAnyRole(MANAGER_ROLES)
+                // Inspections: anyone signed in records them; raising a corrective work order is a manager action.
+                .requestMatchers(HttpMethod.POST, "/inspections/*/corrective-order",
+                        "/api/v1/inspections/*/corrective-order")
+                    .hasAnyRole(MANAGER_ROLES)
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login")

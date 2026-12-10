@@ -75,6 +75,11 @@ assetops:
   business-timezone: Asia/Kuching
   demo:
     password: ${DEMO_USER_PASSWORD:}
+  maintenance:
+    horizon-days: 7                 # generate preventive orders up to a week before they are due
+    max-occurrences-per-run: 12     # catch-up batch limit per plan per run
+    scheduler-enabled: ${MAINTENANCE_SCHEDULER_ENABLED:true}
+    cron: "0 15 0 * * *"            # daily at 00:15 business time
 
 logging:
   level:

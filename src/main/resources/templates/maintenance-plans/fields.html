@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Fields shared by the create and edit forms; the form object is bound by the including page. */-->
+<th:block th:fragment="fields">
+    <div class="field">
+        <label for="title">Title</label>
+        <input id="title" type="text" th:field="*{title}" maxlength="200" required
+               th:attr="aria-invalid=${#fields.hasErrors('title')}">
+        <p class="field-error" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">error</p>
+    </div>
+    <div class="field">
+        <label for="instructions">Instructions <span class="muted">(optional)</span></label>
+        <textarea id="instructions" th:field="*{instructions}" rows="4" maxlength="2000"
+                  th:attr="aria-invalid=${#fields.hasErrors('instructions')}"></textarea>
+        <p class="hint">Copied into every generated work order.</p>
+        <p class="field-error" th:if="${#fields.hasErrors('instructions')}" th:errors="*{instructions}">error</p>
+    </div>
+    <div class="field-row">
+        <div class="field">
+            <label for="intervalDays">Interval (days)</label>
+            <input id="intervalDays" type="number" min="1" max="3650" th:field="*{intervalDays}" required
+                   th:attr="aria-invalid=${#fields.hasErrors('intervalDays')}">
+            <p class="field-error" th:if="${#fields.hasErrors('intervalDays')}" th:errors="*{intervalDays}">error</p>
+        </div>
+        <div class="field">
+            <label for="nextDueDate">Next due date</label>
+            <input id="nextDueDate" type="date" th:field="*{nextDueDate}" required
+                   th:attr="aria-invalid=${#fields.hasErrors('nextDueDate')}">
+            <p class="field-error" th:if="${#fields.hasErrors('nextDueDate')}" th:errors="*{nextDueDate}">error</p>
+        </div>
+    </div>
+    <div class="field">
+        <label for="priority">Priority of generated work orders</label>
+        <select id="priority" th:field="*{priority}">
+            <option th:each="p : ${priorities}" th:value="${p}" th:text="${p.label()}">Priority</option>
+        </select>
+    </div>
+</th:block>
+</body>
+</html>

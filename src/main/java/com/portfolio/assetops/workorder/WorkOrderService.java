@@ -21,6 +21,7 @@ import com.portfolio.assetops.workorder.WorkOrderDtos.WorkOrderView;
 import com.portfolio.assetops.workorder.WorkOrderEvent.Action;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +29,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -111,6 +113,31 @@ public class WorkOrderService {
             record(wo, creator, Action.ASSIGNED, WorkOrderStatus.OPEN, "Assigned to " + technician.getDisplayName());
         }
         orders.flush();
+        return WorkOrderView.from(wo, calendar.today(), null);
+    }
+
+    // ---- preventive generation (called by MaintenancePlanService) --------------------------
+
+    /** The id of the order already generated for this plan occurrence, if any. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Long> findOrderForOccurrence(long planId, LocalDate scheduledFor) {
+        return orders.findIdByPlanOccurrence(planId, scheduledFor);
+    }
+
+    /**
+     * Inserts the preventive order for one plan occurrence. No {@code @PreAuthorize}: the daily job
+     * runs without a user. Callers must check permissions and already hold the plan's row lock
+     * (MANDATORY propagation makes it impossible to call outside their transaction).
+     *
+     * @param actorId the user who asked for generation, or null for the scheduler
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WorkOrderView generatePreventive(Asset asset, long planId, LocalDate scheduledFor, Priority priority,
+                                            String description, Long actorId) {
+        User creator = actorId == null ? null : users.getReferenceById(actorId);
+        WorkOrder wo = orders.save(WorkOrder.generated(asset, planId, scheduledFor, priority, description, creator));
+        record(wo, creator, Action.CREATED, null, "Generated from maintenance plan #" + planId
+                + " for the occurrence on " + scheduledFor);
         return WorkOrderView.from(wo, calendar.today(), null);
     }
 

@@ -26,6 +26,10 @@
                    th:attr="aria-current=${active == 'my-work'} ? 'page' : null">My work</a></li>
             <li><a th:href="@{/work-orders}" th:classappend="${active == 'work-orders'} ? 'active'"
                    th:attr="aria-current=${active == 'work-orders'} ? 'page' : null">Work orders</a></li>
+            <li><a th:href="@{/maintenance-plans}" th:classappend="${active == 'plans'} ? 'active'"
+                   th:attr="aria-current=${active == 'plans'} ? 'page' : null">Maintenance plans</a></li>
+            <li><a th:href="@{/inspections}" th:classappend="${active == 'inspections'} ? 'active'"
+                   th:attr="aria-current=${active == 'inspections'} ? 'page' : null">Inspections</a></li>
             <li><a th:href="@{/assets}" th:classappend="${active == 'assets'} ? 'active'"
                    th:attr="aria-current=${active == 'assets'} ? 'page' : null">Assets</a></li>
             <li sec:authorize="hasAnyRole('ADMIN', 'SUPERVISOR')">

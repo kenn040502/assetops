@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Maintenance plans')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('plans')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <div>
+                <h1>Maintenance plans</h1>
+                <p class="muted" th:text="${results.totalElements} + ' plan(s)'">0 plans</p>
+            </div>
+            <a class="btn btn-primary" th:href="@{/maintenance-plans/new}" th:if="${canManage}">New plan</a>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <form class="card filters" th:action="@{/maintenance-plans}" method="get" role="search" aria-label="Filter maintenance plans">
+            <div class="field">
+                <label for="siteId">Site</label>
+                <select id="siteId" name="siteId">
+                    <option value="">All sites</option>
+                    <option th:each="s : ${sites}" th:value="${s.id}" th:text="${s.code}"
+                            th:selected="${s.id == filter.siteId}">Site</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="status">Status</label>
+                <select id="status" name="status">
+                    <option value="">Any</option>
+                    <option value="active" th:selected="${status == 'active'}">Active</option>
+                    <option value="inactive" th:selected="${status == 'inactive'}">Inactive</option>
+                </select>
+            </div>
+            <div class="field checks">
+                <label><input type="checkbox" name="dueSoon" value="true" th:checked="${dueSoon}"> Due within the generation horizon</label>
+            </div>
+            <input type="hidden" name="assetId" th:if="${filter.assetId}" th:value="${filter.assetId}">
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a class="btn btn-ghost" th:href="@{/maintenance-plans}">Clear</a>
+            </div>
+        </form>
+
+        <section class="card">
+            <p class="empty" th:if="${results.empty}">No maintenance plans match these filters.</p>
+            <table class="table" th:unless="${results.empty}">
+                <caption class="visually-hidden">Maintenance plans</caption>
+                <thead>
+                <tr>
+                    <th scope="col">Plan</th>
+                    <th scope="col">Asset</th>
+                    <th scope="col">Every</th>
+                    <th scope="col">Next due</th>
+                    <th scope="col">Priority</th>
+                    <th scope="col">Status</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="p : ${results.content}">
+                    <td><a th:href="@{/maintenance-plans/{id}(id=${p.id})}" th:text="${p.title}">Plan</a></td>
+                    <td><span class="mono" th:text="${p.assetCode}">P-101</span><br>
+                        <span class="muted small" th:text="${p.siteCode}">SITE</span></td>
+                    <td th:text="${p.intervalDays} + ' days'">30 days</td>
+                    <td>
+                        <time th:datetime="${p.nextDueDate}" th:text="${#temporals.format(p.nextDueDate, 'd MMM yyyy')}">date</time>
+                        <span class="badge badge-amber" th:if="${p.dueSoon}">Due soon</span>
+                    </td>
+                    <td><span class="badge" th:classappend="${p.priority.badge()}" th:text="${p.priority.label()}">Medium</span></td>
+                    <td><span class="badge" th:classappend="${p.active} ? 'badge-green' : 'badge-grey'"
+                              th:text="${p.active} ? 'Active' : 'Inactive'">Active</span></td>
+                </tr>
+                </tbody>
+            </table>
+            <nav class="pagination" aria-label="Pagination" th:if="${results.totalPages > 1}">
+                <a th:if="${results.hasPrevious()}" th:href="@{${pageBase}(page=${results.number - 1})}" rel="prev">&larr; Previous</a>
+                <span th:text="'Page ' + ${results.number + 1} + ' of ' + ${results.totalPages}">Page 1 of 2</span>
+                <a th:if="${results.hasNext()}" th:href="@{${pageBase}(page=${results.number + 1})}" rel="next">Next &rarr;</a>
+            </nav>
+        </section>
+    </main>
+</div>
+</body>
+</html>

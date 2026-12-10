@@ -21,6 +21,7 @@ public final class WorkOrderDtos {
      */
     public record WorkOrderView(
             Long id, Long assetId, String assetCode, String assetName, Long siteId, String siteCode,
+            Long planId, LocalDate scheduledFor,
             WorkOrderType type, Priority priority, WorkOrderStatus status, boolean overdue,
             String description, LocalDate dueDate,
             Long assigneeId, String assigneeName,
@@ -38,23 +39,30 @@ public final class WorkOrderDtos {
             return new WorkOrderView(
                     wo.getId(), asset.getId(), asset.getAssetCode(), asset.getName(),
                     asset.getSite().getId(), asset.getSite().getCode(),
+                    wo.getPlanId(), wo.getScheduledFor(),
                     wo.getType(), wo.getPriority(), wo.getStatus(), wo.isOverdue(businessToday),
                     wo.getDescription(), wo.getDueDate(),
                     assignee == null ? null : assignee.getId(), assignee == null ? null : assignee.getDisplayName(),
                     wo.getStartedAt(), wo.getCompletionNotes(), wo.getCompletedAt(),
                     verifier == null ? null : verifier.getId(), verifier == null ? null : verifier.getDisplayName(),
                     wo.getVerifiedAt(), wo.getStatusReason(),
-                    creator.getId(), creator.getDisplayName(),
+                    creator == null ? null : creator.getId(),
+                    creator == null ? SCHEDULER : creator.getDisplayName(),
                     wo.getVersion(), wo.getCreatedAt(), wo.getUpdatedAt(), history);
         }
     }
+
+    /** Display name for changes made by the daily maintenance job rather than a person. */
+    public static final String SCHEDULER = "Maintenance scheduler";
 
     public record EventView(WorkOrderEvent.Action action, WorkOrderStatus fromStatus, WorkOrderStatus toStatus,
                             Long actorId, String actorName, String note, Instant occurredAt) {
 
         static EventView from(WorkOrderEvent e) {
-            return new EventView(e.getAction(), e.getFromStatus(), e.getToStatus(), e.getActor().getId(),
-                    e.getActor().getDisplayName(), e.getNote(), e.getOccurredAt());
+            User actor = e.getActor();
+            return new EventView(e.getAction(), e.getFromStatus(), e.getToStatus(),
+                    actor == null ? null : actor.getId(), actor == null ? SCHEDULER : actor.getDisplayName(),
+                    e.getNote(), e.getOccurredAt());
         }
     }
 
@@ -66,20 +74,26 @@ public final class WorkOrderDtos {
             WorkOrderStatus status, Boolean active, Long assetId, Long siteId, Long assigneeId, WorkOrderType type,
             Priority priority, Boolean overdue,
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueFrom,
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueTo) {
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueTo,
+            Long planId) {
 
         public static WorkOrderFilter empty() {
-            return new WorkOrderFilter(null, null, null, null, null, null, null, null, null, null);
+            return new WorkOrderFilter(null, null, null, null, null, null, null, null, null, null, null);
+        }
+
+        /** Orders generated from one maintenance plan. */
+        public static WorkOrderFilter forPlan(long planId) {
+            return new WorkOrderFilter(null, null, null, null, null, null, null, null, null, null, planId);
         }
 
         /** Outstanding work (OPEN, ASSIGNED, IN_PROGRESS) for one assignee, e.g. a technician's queue. */
         public static WorkOrderFilter activeFor(Long assigneeId) {
-            return new WorkOrderFilter(null, true, null, null, assigneeId, null, null, null, null, null);
+            return new WorkOrderFilter(null, true, null, null, assigneeId, null, null, null, null, null, null);
         }
 
         WorkOrderFilter withAssignee(Long assignee) {
             return new WorkOrderFilter(status, active, assetId, siteId, assignee, type, priority, overdue, dueFrom,
-                    dueTo);
+                    dueTo, planId);
         }
     }
 

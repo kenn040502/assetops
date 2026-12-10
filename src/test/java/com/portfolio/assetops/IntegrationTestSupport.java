@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * Base class for integration tests: full application context, MockMvc with the real
  * security filter chain, and a MySQL Testcontainer shared through Spring's context cache.
  */
-@SpringBootTest
+@SpringBootTest(properties = "assetops.maintenance.scheduler-enabled=false")
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 public abstract class IntegrationTestSupport {

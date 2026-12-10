@@ -27,7 +27,8 @@ class DemoDataSeederTest {
 
     private DemoDataSeeder seeder(String password) {
         return new DemoDataSeeder(users, passwordEncoder,
-                new AssetOpsProperties(ZoneId.of("Asia/Kuching"), new AssetOpsProperties.Demo(password)));
+                new AssetOpsProperties(ZoneId.of("Asia/Kuching"), new AssetOpsProperties.Demo(password),
+                AssetOpsProperties.Maintenance.defaults()));
     }
 
     @Test

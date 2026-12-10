@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Record inspection')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('inspections')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/inspections}">Inspections</a> / Record</p>
+        <header class="page-header"><h1>Record inspection</h1></header>
+
+        <section class="card narrow">
+            <form th:action="@{/inspections}" th:object="${form}" method="post" class="form" novalidate>
+                <p class="alert alert-error" role="alert" th:if="${#fields.hasErrors('*')}">Please correct the highlighted fields.</p>
+                <div class="field">
+                    <label for="assetId">Asset</label>
+                    <select id="assetId" th:field="*{assetId}" required th:attr="aria-invalid=${#fields.hasErrors('assetId')}">
+                        <option value="">Select an asset</option>
+                        <option th:each="a : ${assets}" th:value="${a.id}"
+                                th:text="${a.assetCode + ' · ' + a.name + ' (' + a.siteCode + ')'}">Asset</option>
+                    </select>
+                    <p class="field-error" th:if="${#fields.hasErrors('assetId')}" th:errors="*{assetId}">error</p>
+                </div>
+                <fieldset class="field">
+                    <legend>Outcome</legend>
+                    <div class="radio-row">
+                        <label th:each="o : ${outcomes}">
+                            <input type="radio" th:field="*{outcome}" th:value="${o}"> <span th:text="${o.label()}">Pass</span>
+                        </label>
+                    </div>
+                    <p class="field-error" th:if="${#fields.hasErrors('outcome')}" th:errors="*{outcome}">error</p>
+                </fieldset>
+                <div class="field">
+                    <label for="notes">Observations</label>
+                    <textarea id="notes" th:field="*{notes}" rows="5" maxlength="4000"
+                              th:attr="aria-invalid=${#fields.hasErrors('notes')}"></textarea>
+                    <p class="hint">Required when the inspection fails: describe what was found.</p>
+                    <p class="field-error" th:if="${#fields.hasErrors('notes')}" th:errors="*{notes}">error</p>
+                </div>
+                <div class="field">
+                    <label for="inspectedAt">Inspected at <span class="muted" th:text="'(' + ${@businessCalendar.zone()} + ')'">(zone)</span></label>
+                    <input id="inspectedAt" type="datetime-local" th:field="*{inspectedAt}"
+                           th:attr="aria-invalid=${#fields.hasErrors('inspectedAt')}">
+                    <p class="field-error" th:if="${#fields.hasErrors('inspectedAt')}" th:errors="*{inspectedAt}">error</p>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Record inspection</button>
+                    <a class="btn btn-ghost" th:href="@{/inspections}">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+</body>
+</html>

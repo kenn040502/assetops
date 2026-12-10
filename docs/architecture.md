@@ -179,6 +179,64 @@ and a note: completion notes, the cancel/reopen reason, and the previous notes w
 reopened, so nothing is lost when an order goes round the loop again. The cross-cutting audit log
 for security-relevant actions is a separate concern (Phase 5).
 
+### ADR-22 Idempotent preventive generation: row lock, unique key, advance in the same commit (Phase 4)
+Each plan occurrence is generated in its own transaction:
+1. `SELECT … FOR UPDATE` on the plan row.
+2. If `next_due_date` is inside the horizon, insert the PREVENTIVE order for `(plan_id, scheduled_for)`.
+   The insert is skipped if that order already exists.
+3. Advance `next_due_date` by the interval and commit.
+
+The plan therefore moves forward only if the insert committed, and a concurrent generator (a manual
+**Generate** click, a second instance's nightly job) waits on the lock, then reads the advanced date
+and finds nothing to do. The unique key `uk_work_orders_plan_occurrence` is the last line of defence
+if anything ever bypasses the lock. A row lock was chosen over "insert and catch the duplicate-key
+error": after a constraint violation the Hibernate session cannot be reused, and every attempt would
+still have to advance the plan.
+
+Lock order matches ADR-20: the plan row is locked first, and the child inserts only take shared
+locks on rows this transaction already holds. An integration test runs three API calls and three
+nightly-job runs at the same time and asserts exactly one order and one advance. Another test
+inserts a duplicate occurrence directly with SQL and asserts that the unique key rejects it.
+
+### ADR-23 Generation horizon and catch-up (Phase 4)
+Orders are generated for occurrences due up to `horizon-days` (default 7) after the business date, so
+technicians see preventive work a week ahead. If the job has not run for a while, or a plan's date
+is pushed back, the missed occurrences are generated oldest first. Each is a real, overdue order,
+because skipping them would hide missed maintenance. A run handles at most
+`max-occurrences-per-run` (default 12) occurrences per plan. The API reports `limitReached: true`,
+and the next run (nightly, or another click) continues where this one stopped. This bounds the work
+and lock time per run if a plan was dormant for years. Editing a plan affects only future
+occurrences. If a plan is moved back to a date that already has an order, that occurrence is
+reported as `created: false` and skipped.
+
+### ADR-24 The nightly job runs without a user (Phase 4)
+The scheduler (`@Scheduled`, 00:15 business time, configurable, disabled with
+`MAINTENANCE_SCHEDULER_ENABLED=false`) has no authenticated user. Generated orders and their CREATED
+event therefore allow a null creator/actor, shown as "Maintenance scheduler". A CHECK constraint
+limits this to generated orders (`created_by IS NOT NULL OR plan_id IS NOT NULL`), so no other path
+can write an anonymous order. A fake "system" user account was rejected because it would be a
+login-capable identity with no owner. Manual generation records the user who clicked. The job is
+safe on several instances (ADR-22), so no distributed scheduler lock (ShedLock, Quartz cluster) is
+needed for correctness.
+
+### ADR-25 At most one corrective order per failed inspection (Phase 4)
+Raising the corrective order locks the inspection row (`SELECT … FOR UPDATE`). It then checks the
+version, the outcome (FAIL) and that no order is linked yet. It creates the work order through
+`WorkOrderService.create` (the same validation and permissions as any order) and stores
+`corrective_order_id`, all in one transaction. A repeated or concurrent request waits on the lock and
+then gets 409; if the work order input is invalid, everything rolls back and the inspection stays
+"awaiting correction". The database adds two guarantees: `corrective_order_id` is unique, so one
+order cannot be claimed by two inspections, and a CHECK allows a link only on FAIL rows. A test fires
+five concurrent requests and asserts one 201, four 409s and one work order.
+
+### ADR-26 Who records inspections (Phase 4)
+The specification's permission table does not mention inspections. Technicians are the people who
+inspect equipment, so every signed-in role may record and read inspections, and the inspector is
+always the caller, never a request field. Creating the corrective work order is a manager action,
+consistent with "Create/assign work orders: Admin, Supervisor". Inspections are immutable records;
+there is no edit or delete route. Inspection times are entered as business-local date-times (the
+HTML `datetime-local` control), stored in UTC, and cannot be in the future.
+
 ## Technologies deliberately not used
 MongoDB, MSSQL, AngularJS, Vue and Node are not included; they would add surface area without
 serving a requirement. The design could accommodate them: repositories isolate persistence (an

@@ -67,13 +67,14 @@ public class WorkOrderWebController {
                 @RequestParam(required = false) String priority,
                 @RequestParam(required = false) String type,
                 @RequestParam(required = false) String overdue,
+                @RequestParam(required = false) String planId,
                 @RequestParam(required = false) Integer page,
                 @RequestParam(required = false) Integer size,
                 @RequestParam(required = false) String sort,
                 @AuthenticationPrincipal AppUserPrincipal actor, Model model) {
         WorkOrderFilter filter = new WorkOrderFilter(toEnum(WorkOrderStatus.class, status), toTrueOrNull(active),
                 toLong(assetId), toLong(siteId), toLong(assigneeId), toEnum(WorkOrderType.class, type),
-                toEnum(Priority.class, priority), toTrueOrNull(overdue), null, null);
+                toEnum(Priority.class, priority), toTrueOrNull(overdue), null, null, toLong(planId));
         Page<WorkOrderView> results = service.search(filter, WorkOrderService.pageable(page, size, sort), actor);
 
         model.addAttribute("filter", filter);
@@ -96,7 +97,7 @@ public class WorkOrderWebController {
         model.addAttribute("queue", service.search(WorkOrderFilter.activeFor(actor.getId()),
                 WorkOrderService.pageable(0, 100, "dueDate,asc"), actor));
         WorkOrderFilter awaiting = new WorkOrderFilter(WorkOrderStatus.COMPLETED, null, null, null, actor.getId(),
-                null, null, null, null, null);
+                null, null, null, null, null, null);
         model.addAttribute("awaiting", service.search(awaiting,
                 WorkOrderService.pageable(0, 10, "updatedAt,desc"), actor));
         return "work-orders/my-work";
@@ -255,6 +256,9 @@ public class WorkOrderWebController {
         }
         if (Boolean.TRUE.equals(f.overdue())) {
             b.queryParam("overdue", true);
+        }
+        if (f.planId() != null) {
+            b.queryParam("planId", f.planId());
         }
         if (size != null) {
             b.queryParam("size", size);

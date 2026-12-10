@@ -16,7 +16,8 @@ class BusinessCalendarTest {
     private static BusinessCalendar at(String utcInstant) {
         Clock clock = Clock.fixed(Instant.parse(utcInstant), ZoneOffset.UTC);
         return new BusinessCalendar(clock, new AssetOpsProperties(ZoneId.of("Asia/Kuching"),
-                new AssetOpsProperties.Demo(null)));
+                new AssetOpsProperties.Demo(null),
+                AssetOpsProperties.Maintenance.defaults()));
     }
 
     @Test

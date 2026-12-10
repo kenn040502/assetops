@@ -31,8 +31,9 @@ public class WorkOrderEvent {
     @JoinColumn(name = "work_order_id", nullable = false, updatable = false)
     private WorkOrder workOrder;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "actor_id", nullable = false, updatable = false)
+    /** Null for events recorded by the maintenance scheduler (no human actor). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "actor_id", updatable = false)
     private User actor;
 
     @Enumerated(EnumType.STRING)

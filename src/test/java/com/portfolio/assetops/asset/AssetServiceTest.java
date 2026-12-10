@@ -45,7 +45,8 @@ class AssetServiceTest {
         // 2026-12-10T17:00Z is already 11 December in Asia/Kuching.
         Clock clock = Clock.fixed(Instant.parse("2026-12-10T17:00:00Z"), ZoneOffset.UTC);
         BusinessCalendar calendar = new BusinessCalendar(clock,
-                new AssetOpsProperties(ZoneId.of("Asia/Kuching"), new AssetOpsProperties.Demo(null)));
+                new AssetOpsProperties(ZoneId.of("Asia/Kuching"), new AssetOpsProperties.Demo(null),
+                AssetOpsProperties.Maintenance.defaults()));
         service = new AssetService(assets, sites, calendar);
         ReflectionTestUtils.setField(site, "id", 1L);
     }

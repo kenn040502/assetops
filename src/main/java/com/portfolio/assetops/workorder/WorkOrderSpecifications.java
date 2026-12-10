@@ -29,6 +29,9 @@ final class WorkOrderSpecifications {
             if (f.siteId() != null) {
                 p.add(cb.equal(root.get("asset").get("site").get("id"), f.siteId()));
             }
+            if (f.planId() != null) {
+                p.add(cb.equal(root.get("planId"), f.planId()));
+            }
             if (f.assigneeId() != null) {
                 p.add(cb.equal(root.get("assignee").get("id"), f.assigneeId()));
             }

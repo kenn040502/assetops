@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Inspections')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('inspections')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <div>
+                <h1>Inspections</h1>
+                <p class="muted" th:text="${results.totalElements} + ' inspection(s)'">0</p>
+            </div>
+            <a class="btn btn-primary" th:href="@{/inspections/new(assetId=${filter.assetId})}">Record inspection</a>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <form class="card filters" th:action="@{/inspections}" method="get" role="search" aria-label="Filter inspections">
+            <div class="field">
+                <label for="siteId">Site</label>
+                <select id="siteId" name="siteId">
+                    <option value="">All sites</option>
+                    <option th:each="s : ${sites}" th:value="${s.id}" th:text="${s.code}"
+                            th:selected="${s.id == filter.siteId}">Site</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="outcome">Outcome</label>
+                <select id="outcome" name="outcome">
+                    <option value="">Any</option>
+                    <option th:each="o : ${outcomes}" th:value="${o}" th:text="${o.label()}"
+                            th:selected="${o == filter.outcome}">Outcome</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="from">From</label>
+                <input id="from" name="from" type="date" th:value="${filter.from}">
+            </div>
+            <div class="field">
+                <label for="to">To</label>
+                <input id="to" name="to" type="date" th:value="${filter.to}">
+            </div>
+            <div class="field checks">
+                <label><input type="checkbox" name="awaitingCorrection" value="true" th:checked="${filter.awaitingCorrection}">
+                    Failures without a corrective order</label>
+            </div>
+            <input type="hidden" name="assetId" th:if="${filter.assetId}" th:value="${filter.assetId}">
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a class="btn btn-ghost" th:href="@{/inspections}">Clear</a>
+            </div>
+        </form>
+
+        <section class="card">
+            <p class="empty" th:if="${results.empty}">No inspections match these filters.</p>
+            <table class="table" th:unless="${results.empty}">
+                <caption class="visually-hidden">Inspections</caption>
+                <thead>
+                <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">When</th>
+                    <th scope="col">Asset</th>
+                    <th scope="col">Outcome</th>
+                    <th scope="col">Notes</th>
+                    <th scope="col">Inspector</th>
+                    <th scope="col">Corrective order</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="i : ${results.content}">
+                    <td><a th:href="@{/inspections/{id}(id=${i.id})}" th:text="'#' + ${i.id}">#1</a></td>
+                    <td th:text="${#temporals.format(@businessCalendar.toBusinessTime(i.inspectedAt), 'd MMM yyyy HH:mm')}">time</td>
+                    <td><span class="mono" th:text="${i.assetCode}">P-101</span><br>
+                        <span class="muted small" th:text="${i.siteCode}">SITE</span></td>
+                    <td><span class="badge" th:classappend="${i.outcome.badge()}" th:text="${i.outcome.label()}">Pass</span></td>
+                    <td class="truncate" th:text="${i.notes} ?: '—'">notes</td>
+                    <td th:text="${i.inspectorName}">Name</td>
+                    <td>
+                        <a th:if="${i.correctiveOrderId}" th:href="@{/work-orders/{id}(id=${i.correctiveOrderId})}"
+                           th:text="'#' + ${i.correctiveOrderId}">#1</a>
+                        <span class="badge badge-red" th:if="${i.awaitingCorrection}">Needs action</span>
+                        <span th:if="${i.correctiveOrderId == null and !i.awaitingCorrection}">—</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+            <nav class="pagination" aria-label="Pagination" th:if="${results.totalPages > 1}">
+                <a th:if="${results.hasPrevious()}" th:href="@{${pageBase}(page=${results.number - 1})}" rel="prev">&larr; Previous</a>
+                <span th:text="'Page ' + ${results.number + 1} + ' of ' + ${results.totalPages}">Page 1 of 2</span>
+                <a th:if="${results.hasNext()}" th:href="@{${pageBase}(page=${results.number + 1})}" rel="next">Next &rarr;</a>
+            </nav>
+        </section>
+    </main>
+</div>
+</body>
+</html>

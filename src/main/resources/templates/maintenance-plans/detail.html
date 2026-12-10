@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${plan.title})}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('plans')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/maintenance-plans}">Maintenance plans</a> / <span th:text="${plan.title}">Plan</span></p>
+        <header class="page-header">
+            <div>
+                <h1 th:text="${plan.title}">Plan</h1>
+                <p>
+                    <span class="badge" th:classappend="${plan.active} ? 'badge-green' : 'badge-grey'"
+                          th:text="${plan.active} ? 'Active' : 'Inactive'">Active</span>
+                    <span class="badge badge-amber" th:if="${plan.dueSoon}">Due soon</span>
+                </p>
+            </div>
+            <div class="header-actions" th:if="${canManage}">
+                <form th:if="${plan.active and !plan.assetRetired}" th:action="@{/maintenance-plans/{id}/generate(id=${plan.id})}" method="post">
+                    <button type="submit" class="btn btn-primary">Generate due work orders</button>
+                </form>
+                <a class="btn btn-ghost" th:href="@{/maintenance-plans/{id}/edit(id=${plan.id})}">Edit</a>
+            </div>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <section class="card">
+            <h2>Details</h2>
+            <dl class="details">
+                <dt>Asset</dt>
+                <dd><a class="mono" th:href="@{/assets/{id}(id=${plan.assetId})}" th:text="${plan.assetCode}">P-101</a>
+                    <span th:text="${' · ' + plan.assetName + ' (' + plan.siteCode + ')'}">name</span>
+                    <span class="badge badge-grey" th:if="${plan.assetRetired}">Retired</span></dd>
+                <dt>Interval</dt>
+                <dd th:text="'Every ' + ${plan.intervalDays} + ' days'">Every 30 days</dd>
+                <dt>Next occurrence</dt>
+                <dd th:text="${#temporals.format(plan.nextDueDate, 'EEE d MMM yyyy')}">date</dd>
+                <dt>Work order priority</dt>
+                <dd th:text="${plan.priority.label()}">Medium</dd>
+                <th:block th:if="${plan.instructions}">
+                    <dt>Instructions</dt>
+                    <dd class="prewrap" th:text="${plan.instructions}">text</dd>
+                </th:block>
+            </dl>
+            <p class="hint">
+                Work orders are generated automatically every night for occurrences due up to
+                <span th:text="${#temporals.format(horizonEnd, 'd MMM yyyy')}">date</span>.
+                Generating again never creates a second order for the same occurrence.
+            </p>
+        </section>
+
+        <section class="card" aria-labelledby="orders-heading">
+            <h2 id="orders-heading">Generated work orders</h2>
+            <p class="empty" th:if="${orders.empty}">No work orders generated yet.</p>
+            <th:block th:unless="${orders.empty}">
+                <table th:replace="~{work-orders/fragments :: table(${orders.content}, 'Generated work orders')}"></table>
+                <p th:if="${orders.totalElements > orders.content.size()}">
+                    <a th:href="@{/work-orders(planId=${plan.id})}" th:text="'All ' + ${orders.totalElements} + ' work orders'">All</a>
+                </p>
+            </th:block>
+        </section>
+    </main>
+</div>
+</body>
+</html>

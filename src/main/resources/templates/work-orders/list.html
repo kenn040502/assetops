@@ -63,6 +63,7 @@
                 <label><input type="checkbox" name="overdue" value="true" th:checked="${filter.overdue}"> Overdue only</label>
             </div>
             <input type="hidden" name="assetId" th:if="${filter.assetId}" th:value="${filter.assetId}">
+            <input type="hidden" name="planId" th:if="${filter.planId}" th:value="${filter.planId}">
             <div class="filter-actions">
                 <button type="submit" class="btn btn-primary">Apply</button>
                 <a class="btn btn-ghost" th:href="@{/work-orders}">Clear</a>

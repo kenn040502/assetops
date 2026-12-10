@@ -18,7 +18,7 @@ a WAR to Apache Tomcat 10.1.
 | 1 | Maven skeleton, MySQL, Flyway, Docker, security | **Done** — gate verified (see below) |
 | 2 | Asset CRUD and search | **Done** — gate verified (see below) |
 | 3 | Work orders and assignment | **Done** — gate verified (see below) |
-| 4 | Maintenance plans and inspections | Not started |
+| 4 | Maintenance plans and inspections | **Done** — gate verified (see below) |
 | 5 | Dashboard, reports and audit | Not started |
 | 6 | Testing, deployment (external Tomcat) and documentation | Not started |
 | 7 | Optional PHP / Python integrations | Not started |
@@ -116,6 +116,57 @@ only V3, the 13 existing assets were kept, and the demo seed added the work orde
 In MySQL the order was VERIFIED at version 4, with five events (CREATED, ASSIGNED, STARTED, COMPLETED,
 VERIFIED) attributed to the right users. GitHub Actions run 48580100791 passed on the Phase 3 commit (`5b902aa`).
 
+### Phase 4 checklist
+- [x] Migration `V4__create_maintenance_and_inspections.sql`: plans (interval CHECK 1–3650 days, index on
+      active/next due date), `work_orders.plan_id` + `scheduled_for` with the **unique key (plan_id, scheduled_for)**,
+      inspections with outcome CHECK, notes required on FAIL, unique `corrective_order_id`
+- [x] Maintenance plans: create, view, edit (optimistic locking), deactivate; positive intervals; no past due dates
+- [x] Generation of preventive work orders, manually (**Generate**, `POST …/generate`) and by a nightly job
+      (00:15 Asia/Kuching): idempotent, safe under concurrency, plan advanced only after a successful insert
+- [x] Catch-up: missed occurrences generated oldest first, at most 12 per plan per run (configurable), with
+      `limitReached` reported; generation horizon 7 days (configurable)
+- [x] Inspections: record PASS / FAIL / NOT_APPLICABLE with observations and inspection time (business-local,
+      not in the future); any role records, the inspector is always the caller
+- [x] A failed inspection raises a corrective work order through an explicit manager action, at most once
+      (repeat or concurrent requests → 409, nothing created)
+- [x] Web: plan list/detail/create/edit with Generate button and generated-order history; inspection history with
+      filters (site, outcome, date range, "needs action"), record form, detail with corrective-order form;
+      links from the asset page
+- [x] Demo profile adds 5 plans (some due within the horizon, one inactive) and 6 inspections (2 failures awaiting action)
+- [x] 154 automated tests passing (47 unit, 107 integration)
+
+**Phase 4 gate evidence (2026-12-11):** `./mvnw clean verify` → BUILD SUCCESS, 154 tests, 0 failures.
+The first full run had one error: AssetApiIT, a Phase 2 test, timed out after 585 s waiting for a connection
+to the Testcontainers MySQL (that class took 28 minutes while the machine was idle overnight). A clean rerun
+of the whole suite passed in 2 min 35 s with no connection errors and no deadlocks in the log.
+
+The gate tests:
+- **Generation:**
+  - three API calls and three nightly-job runs at the same time → exactly one order, plan advanced once;
+  - repeated generation → nothing new;
+  - plan moved back to an already generated date → `created: false`, no duplicate;
+  - duplicate `(plan_id, scheduled_for)` inserted directly in SQL → rejected by the unique key;
+  - a plan 100 days behind → 12 orders, then 4, then 0.
+- **Corrective orders:**
+  - five concurrent requests for one failed inspection → one 201, four 409s, one work order;
+  - repeat request → 409;
+  - invalid input → 400, with the inspection still awaiting correction.
+
+I started the Phase 3 commit with Compose, then the Phase 4 tree on the **same** volume. Flyway applied only V4,
+the 13 assets and 6 work orders were kept, and the demo seed added 5 plans and 6 inspections. Against the
+running app:
+- the supervisor created a plan due today (201);
+- tech1 got 403 when generating;
+- six concurrent Generate calls all returned 200, and exactly one reported `created: true`. MySQL held one
+  order for that plan (`scheduled_for` = today, PREVENTIVE), with the plan advanced 30 days at version 1;
+- another Generate call returned no occurrences;
+- tech1 recorded a failed inspection (201), and a failure without notes was refused (400);
+- tech1 got 403 when raising the corrective order;
+- four concurrent supervisor requests produced one 201 and three 409s. The inspection was linked to one order,
+  and MySQL held exactly one corrective order for the asset.
+
+All new pages returned 200 for both roles, apart from the expected 403 and 404. The app log had no errors.
+
 ## Quick start (Docker)
 
 Requirements: Docker with Compose v2.
@@ -173,6 +224,8 @@ Tomcat 10.1 is documented and verified in Phase 6.
 | `DEMO_USER_PASSWORD` | Password for demo accounts (≥ 12 chars) | required with `demo` |
 | `SESSION_COOKIE_SECURE` | Mark session cookie `Secure` (set `true` behind HTTPS) | `false` |
 | `assetops.business-timezone` | Zone for business dates such as "overdue" | `Asia/Kuching` |
+| `MAINTENANCE_SCHEDULER_ENABLED` | Run the nightly preventive generation job in this instance | `true` |
+| `assetops.maintenance.horizon-days` / `max-occurrences-per-run` / `cron` | Generation horizon, catch-up limit, schedule | `7` / `12` / `0 15 0 * * *` |
 
 ## API
 
@@ -195,6 +248,15 @@ RFC 9457 `application/problem+json`. Interactive documentation (signed in): `/sw
 | POST | `/api/v1/work-orders/{id}/verify` | admin, supervisor | `{"version":3}` |
 | POST | `/api/v1/work-orders/{id}/cancel` | admin, supervisor | `{"reason":"…","version":n}`; open or assigned only |
 | POST | `/api/v1/work-orders/{id}/reopen` | admin, supervisor | `{"reason":"…","version":n}`; completed only |
+| GET | `/api/v1/maintenance-plans` | any signed-in user | `assetId`, `siteId`, `active`, `dueBefore`, `page`, `size`, `sort` (`nextDueDate`, `title`, `intervalDays`, `updatedAt`) |
+| POST | `/api/v1/maintenance-plans` | admin, supervisor | `{"assetId":1,"title":"…","intervalDays":30,"nextDueDate":"2027-01-15","priority":"MEDIUM"}` |
+| GET | `/api/v1/maintenance-plans/{id}` | any signed-in user | |
+| PATCH | `/api/v1/maintenance-plans/{id}` | admin, supervisor | partial update incl. `active`; `version` required |
+| POST | `/api/v1/maintenance-plans/{id}/generate` | admin, supervisor | generates due occurrences; returns `occurrences`, `nextDueDate`, `limitReached`; 409 if inactive |
+| GET | `/api/v1/inspections` | any signed-in user | `assetId`, `siteId`, `outcome`, `awaitingCorrection`, `from`, `to` (business dates) |
+| POST | `/api/v1/inspections` | any signed-in user | `{"assetId":1,"outcome":"FAIL","notes":"…","inspectedAt":"2026-12-10T09:30"}` (local time, optional) |
+| GET | `/api/v1/inspections/{id}` | any signed-in user | |
+| POST | `/api/v1/inspections/{id}/corrective-order` | admin, supervisor | `{"dueDate":"…","priority":"HIGH","assigneeId":3,"version":0}` → 201 work order; 409 if not FAIL or already corrected |
 
 Example (from a signed-in browser session, CSRF token in `X-CSRF-TOKEN`):
 
@@ -212,7 +274,8 @@ PATCH /api/v1/assets/15
 
 - Session revocation uses an in-memory registry: correct for one instance; clustering would need a
   shared session store.
-- Maintenance plans, inspections, dashboard metrics, reports and the audit log follow in Phases 4–5.
+- Dashboard metrics, reports and the audit log follow in Phase 5.
+- Retiring an asset does not deactivate its plans automatically; such plans simply stop generating (409 on manual generate).
 - Work orders have no attachments or parts/labour tracking; the history is shown in full on the detail page.
 - Asset text search uses `LIKE '%…%'`, which cannot use an index: fine for thousands of assets, but a
   much larger register would need a full-text index.

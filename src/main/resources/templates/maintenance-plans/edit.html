@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Edit maintenance plan')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('plans')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/maintenance-plans}">Maintenance plans</a> /
+            <a th:href="@{/maintenance-plans/{id}(id=${plan.id})}" th:text="${plan.title}">Plan</a> / Edit</p>
+        <header class="page-header">
+            <h1>Edit plan for <span class="mono" th:text="${plan.assetCode}">P-101</span></h1>
+        </header>
+
+        <section class="card narrow">
+            <form th:action="@{/maintenance-plans/{id}(id=${plan.id})}" th:object="${form}" method="post" class="form" novalidate>
+                <p class="alert alert-error" role="alert" th:if="${#fields.hasErrors('*')}">Please correct the highlighted fields.</p>
+                <p class="alert alert-error" role="alert" th:if="${#fields.hasGlobalErrors()}" th:errors="*{global}">error</p>
+                <input type="hidden" th:field="*{version}">
+                <input type="hidden" th:field="*{assetId}">
+                <th:block th:replace="~{maintenance-plans/fields :: fields}"></th:block>
+                <div class="field field-check">
+                    <input id="active" type="checkbox" th:field="*{active}">
+                    <label for="active">Active</label>
+                    <p class="hint">Inactive plans keep their history but generate no work orders.</p>
+                    <p class="field-error" th:if="${#fields.hasErrors('active')}" th:errors="*{active}">error</p>
+                </div>
+                <p class="hint">Changing the interval or the next due date affects future occurrences only;
+                    work orders already generated are not changed.</p>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Save changes</button>
+                    <a class="btn btn-ghost" th:href="@{/maintenance-plans/{id}(id=${plan.id})}">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+</body>
+</html>
