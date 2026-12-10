@@ -228,6 +228,7 @@ and the existing 6 work orders were kept. Against the running app:
 
 The CSV also exposed a demo-data flaw from Phase 3: the seeded verified order showed completion four
 days before its creation date. That seed now stamps every step at seeding time; a fresh stack was checked.
+GitHub Actions run 48602877334 passed on the Phase 5 commit (`3b5d233`).
 
 ## Quick start (Docker)
 
