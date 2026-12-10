@@ -61,7 +61,9 @@ public class SecurityConfig {
                 .requestMatchers("/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
                 .requestMatchers("/login", "/error").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-                .requestMatchers("/admin/**").hasRole("ADMIN")
+                .requestMatchers("/admin/**", "/api/v1/audit-events/**").hasRole("ADMIN")
+                // Reports and the CSV export: managers only (specification, section 3).
+                .requestMatchers("/reports/**", "/api/v1/reports/**").hasAnyRole(MANAGER_ROLES)
                 // Asset register: anyone signed in may read; only managers may open forms or write.
                 .requestMatchers("/assets/new", "/assets/*/edit", "/assets/*/retire", "/sites/**")
                     .hasAnyRole(MANAGER_ROLES)

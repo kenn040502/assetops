@@ -17,25 +17,125 @@
                 </p>
             </div>
         </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
 
-        <section class="card" aria-labelledby="perm-heading">
-            <h2 id="perm-heading">Your permissions</h2>
-            <table class="table">
-                <thead>
-                <tr><th scope="col">Action</th><th scope="col">Allowed</th></tr>
-                </thead>
-                <tbody>
-                <tr th:each="p : ${permissions}">
-                    <td th:text="${p.action}">Action</td>
-                    <td>
-                        <span th:if="${p.allowed}" class="badge badge-green">Yes</span>
-                        <span th:unless="${p.allowed}" class="badge badge-grey">No</span>
-                    </td>
-                </tr>
-                </tbody>
-            </table>
-            <p class="muted small">Permissions are enforced on the server for every request, including object-level checks.</p>
-        </section>
+        <!--/* ---------- Technician: own work only ---------- */-->
+        <th:block th:if="${mine}">
+            <h2 class="section-heading">My work</h2>
+            <ul class="tiles">
+                <li><a class="tile" th:href="@{/my-work}">
+                    <span class="tile-value" th:text="${mine.assigned}">0</span><span class="tile-label">Assigned, not started</span></a></li>
+                <li><a class="tile" th:href="@{/my-work}">
+                    <span class="tile-value" th:text="${mine.inProgress}">0</span><span class="tile-label">In progress</span></a></li>
+                <li><a class="tile" th:classappend="${mine.overdue > 0} ? 'alert-tile'" th:href="@{/work-orders(overdue=true)}">
+                    <span class="tile-value" th:text="${mine.overdue}">0</span><span class="tile-label">Overdue</span></a></li>
+                <li><a class="tile" th:href="@{/work-orders(status='COMPLETED')}">
+                    <span class="tile-value" th:text="${mine.awaitingVerification}">0</span><span class="tile-label">Awaiting verification</span></a></li>
+            </ul>
+            <section class="card" aria-labelledby="next-heading">
+                <h2 id="next-heading">Next up</h2>
+                <p class="empty" th:if="${queue.empty}">Nothing outstanding. New assignments appear here.</p>
+                <th:block th:unless="${queue.empty}"><table th:replace="~{work-orders/fragments :: table(${queue.content}, 'Next work orders')}"></table></th:block>
+                <p><a th:href="@{/my-work}">Open my work queue</a> · <a th:href="@{/inspections/new}">Record an inspection</a></p>
+            </section>
+        </th:block>
+
+        <!--/* ---------- Managers: operational summary ---------- */-->
+        <th:block th:if="${summary}">
+            <form class="card filters" th:action="@{/}" method="get" aria-label="Dashboard filters">
+                <div class="field">
+                    <label for="siteId">Site</label>
+                    <select id="siteId" name="siteId">
+                        <option value="">All sites</option>
+                        <option th:each="s : ${sites}" th:value="${s.id}" th:text="${s.code + ' · ' + s.name}"
+                                th:selected="${s.id == summary.siteId}">Site</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="from">Period from</label>
+                    <input id="from" name="from" type="date" th:value="${summary.from}">
+                </div>
+                <div class="field">
+                    <label for="to">to</label>
+                    <input id="to" name="to" type="date" th:value="${summary.to}">
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary">Apply</button>
+                    <a class="btn btn-ghost" th:href="@{/}">Reset</a>
+                </div>
+            </form>
+
+            <h2 class="section-heading">Now</h2>
+            <ul class="tiles">
+                <li><a class="tile" th:href="@{/assets(status='ACTIVE',siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.activeAssets}">0</span><span class="tile-label">Active assets</span></a></li>
+                <li><a class="tile" th:href="@{/assets(status='OUT_OF_SERVICE',siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.outOfServiceAssets}">0</span><span class="tile-label">Assets out of service</span></a></li>
+                <li><a class="tile" th:href="@{/work-orders(active=true,siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.outstandingOrders}">0</span>
+                    <span class="tile-label" th:text="${'Open orders (' + summary.openOrders + ' unassigned, ' + summary.inProgressOrders + ' in progress)'}">Open orders</span></a></li>
+                <li><a class="tile" th:classappend="${summary.overdueOrders > 0} ? 'alert-tile'" th:href="@{/work-orders(overdue=true,siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.overdueOrders}">0</span><span class="tile-label">Overdue orders</span></a></li>
+                <li><a class="tile" th:href="@{/work-orders(status='COMPLETED',siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.awaitingVerification}">0</span><span class="tile-label">Awaiting verification</span></a></li>
+                <li><a class="tile" th:href="@{/maintenance-plans(status='active',siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.upcomingMaintenance}">0</span>
+                    <span class="tile-label" th:text="${'Maintenance due within ' + summary.upcomingDays + ' days'}">Upcoming maintenance</span></a></li>
+                <li><a class="tile" th:classappend="${summary.failuresAwaitingCorrection > 0} ? 'alert-tile'" th:href="@{/inspections(awaitingCorrection=true,siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.failuresAwaitingCorrection}">0</span><span class="tile-label">Failed inspections needing action</span></a></li>
+            </ul>
+
+            <h2 class="section-heading">
+                Period <span th:text="${#temporals.format(summary.from, 'd MMM yyyy')} + ' – ' + ${#temporals.format(summary.to, 'd MMM yyyy')}">dates</span>
+            </h2>
+            <ul class="tiles">
+                <li><a class="tile" th:href="@{/reports(dateField='CREATED',from=${summary.from},to=${summary.to},siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.ordersCreatedInPeriod}">0</span><span class="tile-label">Work orders created</span></a></li>
+                <li><a class="tile" th:href="@{/reports(dateField='COMPLETED',from=${summary.from},to=${summary.to},siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.ordersCompletedInPeriod}">0</span><span class="tile-label">Work orders completed</span></a></li>
+                <li><a class="tile" th:href="@{/inspections(outcome='FAIL',from=${summary.from},to=${summary.to},siteId=${summary.siteId})}">
+                    <span class="tile-value" th:text="${summary.failedInspectionsInPeriod}">0</span><span class="tile-label">Failed inspections</span></a></li>
+            </ul>
+
+            <div class="three-col">
+                <section class="card" aria-labelledby="overdue-heading">
+                    <h2 id="overdue-heading">Most overdue</h2>
+                    <p class="empty" th:if="${overdue.empty}">No overdue work.</p>
+                    <ul class="compact-list" th:unless="${overdue.empty}">
+                        <li th:each="o : ${overdue.content}">
+                            <a th:href="@{/work-orders/{id}(id=${o.id})}" th:text="'#' + ${o.id}">#1</a>
+                            <span class="mono" th:text="${o.assetCode}">P-101</span>
+                            <span class="badge badge-red" th:text="'due ' + ${#temporals.format(o.dueDate, 'd MMM')}">due</span><br>
+                            <span class="muted small" th:text="${#strings.abbreviate(o.description, 70)}">description</span>
+                        </li>
+                    </ul>
+                </section>
+                <section class="card" aria-labelledby="upcoming-heading">
+                    <h2 id="upcoming-heading">Upcoming maintenance</h2>
+                    <p class="empty" th:if="${upcoming.empty}">No maintenance due in the next 30 days.</p>
+                    <ul class="compact-list" th:unless="${upcoming.empty}">
+                        <li th:each="p : ${upcoming.content}">
+                            <a th:href="@{/maintenance-plans/{id}(id=${p.id})}" th:text="${p.title}">Plan</a><br>
+                            <span class="mono small" th:text="${p.assetCode}">P-101</span>
+                            <span class="muted small" th:text="'next ' + ${#temporals.format(p.nextDueDate, 'd MMM yyyy')}">date</span>
+                        </li>
+                    </ul>
+                </section>
+                <section class="card" aria-labelledby="failures-heading">
+                    <h2 id="failures-heading">Failed inspections needing action</h2>
+                    <p class="empty" th:if="${failures.empty}">Every failure has a corrective order.</p>
+                    <ul class="compact-list" th:unless="${failures.empty}">
+                        <li th:each="i : ${failures.content}">
+                            <a th:href="@{/inspections/{id}(id=${i.id})}" th:text="'#' + ${i.id}">#1</a>
+                            <span class="mono" th:text="${i.assetCode}">P-101</span><br>
+                            <span class="muted small" th:text="${#strings.abbreviate(i.notes, 70)}">notes</span>
+                        </li>
+                    </ul>
+                </section>
+            </div>
+            <p class="muted small">"Now" figures show the current state. Period figures count events between the chosen
+                dates (business timezone). Every figure respects the site filter.</p>
+        </th:block>
     </main>
 </div>
 </body>

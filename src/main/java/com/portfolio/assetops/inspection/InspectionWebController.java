@@ -1,5 +1,6 @@
 package com.portfolio.assetops.inspection;
 
+import static com.portfolio.assetops.common.LenientParams.toDate;
 import static com.portfolio.assetops.common.LenientParams.toEnum;
 import static com.portfolio.assetops.common.LenientParams.toLong;
 import static com.portfolio.assetops.common.LenientParams.toTrueOrNull;
@@ -18,8 +19,6 @@ import com.portfolio.assetops.user.UserService;
 import com.portfolio.assetops.workorder.Priority;
 import com.portfolio.assetops.workorder.WorkOrderDtos.WorkOrderView;
 import jakarta.validation.Valid;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -143,16 +142,6 @@ public class InspectionWebController {
         return "inspections/create";
     }
 
-    private static LocalDate toDate(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(value.strip());
-        } catch (DateTimeParseException e) {
-            return null;
-        }
-    }
 
     private static String pageBase(InspectionFilter f, Integer size, String sort) {
         UriComponentsBuilder b = UriComponentsBuilder.fromPath("/inspections");

@@ -2,6 +2,8 @@ package com.portfolio.assetops.maintenance;
 
 import com.portfolio.assetops.asset.Asset;
 import com.portfolio.assetops.asset.AssetRepository;
+import com.portfolio.assetops.audit.AuditAction;
+import com.portfolio.assetops.audit.AuditService;
 import com.portfolio.assetops.common.BusinessCalendar;
 import com.portfolio.assetops.common.BusinessRuleException;
 import com.portfolio.assetops.common.ConflictException;
@@ -20,6 +22,7 @@ import com.portfolio.assetops.workorder.WorkOrderService;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,10 +72,13 @@ public class MaintenancePlanService {
     private final BusinessCalendar calendar;
     private final AssetOpsProperties.Maintenance settings;
     private final TransactionTemplate newTransaction;
+    private final AuditService audit;
 
     public MaintenancePlanService(MaintenancePlanRepository plans, AssetRepository assets, UserRepository users,
                                   WorkOrderService workOrders, BusinessCalendar calendar,
-                                  AssetOpsProperties properties, PlatformTransactionManager transactionManager) {
+                                  AssetOpsProperties properties, PlatformTransactionManager transactionManager,
+                                  AuditService audit) {
+        this.audit = audit;
         this.plans = plans;
         this.assets = assets;
         this.users = users;
@@ -121,6 +127,8 @@ public class MaintenancePlanService {
                 form.getIntervalDays(), form.getNextDueDate(), form.getPriority(),
                 users.getReferenceById(actor.getId())));
         plans.flush();
+        audit.record(AuditAction.PLAN_CREATED, plan.getId(),
+                Map.of("assetId", asset.getId(), "intervalDays", plan.getIntervalDays()));
         return PlanView.from(plan, horizonEnd());
     }
 
@@ -150,6 +158,8 @@ public class MaintenancePlanService {
                 patch.priority() == null ? plan.getPriority() : patch.priority(),
                 active);
         plans.flush();
+        audit.record(AuditAction.PLAN_UPDATED, plan.getId(), Map.of("intervalDays", plan.getIntervalDays(),
+                "nextDueDate", plan.getNextDueDate().toString(), "active", plan.isActive()));
         return PlanView.from(plan, horizonEnd());
     }
 

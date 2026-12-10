@@ -15,6 +15,7 @@ import com.portfolio.assetops.user.UserDtos.UpdateUserForm;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.portfolio.assetops.audit.AuditService;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -32,6 +33,9 @@ class UserServiceTest {
     PasswordEncoder passwordEncoder;
     @Mock
     ApplicationEventPublisher events;
+    @Mock
+    AuditService audit;
+
     @InjectMocks
     UserService service;
 

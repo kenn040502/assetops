@@ -19,7 +19,7 @@ a WAR to Apache Tomcat 10.1.
 | 2 | Asset CRUD and search | **Done** — gate verified (see below) |
 | 3 | Work orders and assignment | **Done** — gate verified (see below) |
 | 4 | Maintenance plans and inspections | **Done** — gate verified (see below) |
-| 5 | Dashboard, reports and audit | Not started |
+| 5 | Dashboard, reports and audit | **Done** — gate verified (see below) |
 | 6 | Testing, deployment (external Tomcat) and documentation | Not started |
 | 7 | Optional PHP / Python integrations | Not started |
 
@@ -167,6 +167,68 @@ running app:
 
 All new pages returned 200 for both roles, apart from the expected 403 and 404. The app log had no errors. GitHub Actions run 48597151115 passed on the Phase 4 commit (`84b9ef6`).
 
+### Phase 5 checklist
+- [x] Migration `V5__create_audit_events.sql`: `audit_events` (actor, action, entity type/id, UTC time,
+      details), indexes by time, by entity and by actor; index on `work_orders.completed_at` for reporting
+- [x] Dashboard for managers: active / out-of-service assets, outstanding orders by status, overdue, awaiting
+      verification, created and completed in the period, maintenance due within 30 days, failed inspections
+      in the period and failures awaiting correction; filter by site and date range (default: last 30 days)
+- [x] Every tile links to the list it counts, with the same filter; short lists of overdue orders, upcoming
+      plans and failures awaiting action. Technicians get their own figures and queue instead
+- [x] Work-order report: filter by status, site and a date range applied to the due, created or completed
+      date; 50-row preview with total; CSV export of up to 50,000 rows
+- [x] CSV: RFC 4180 quoting, UTF-8 with BOM, business-local times, and **formula injection neutralised**
+      (cells starting with `= + - @`, tab or CR are prefixed with `'`)
+- [x] Audit log of every successful mutation (users, sites, assets, every work-order transition,
+      generated orders, plans, inspections, corrective orders) and of sign-ins, written in the same
+      transaction as the change; failed or rejected mutations leave no row
+- [x] No credentials in the audit log: password changes record the fact only, credential-like detail keys
+      are refused in code, and a failed sign-in never stores the typed user name
+- [x] Audit log is read-only (no update or delete path in the code or API) and visible to administrators only,
+      on `/admin/audit` and `GET /api/v1/audit-events`, filterable by action, entity, actor and date
+- [x] Reports for admins and supervisors only (URL rules and `@PreAuthorize`)
+- [x] 189 automated tests passing (69 unit, 120 integration)
+
+**Phase 5 gate evidence (2026-12-11):** `./mvnw clean verify` → BUILD SUCCESS, 189 tests, 0 failures, in 2 min 43 s (final run, after the fixes below).
+The gate tests:
+- **Metrics agree with fixtures** (`ReportingIT`): on a fresh site, inserted in SQL:
+  - 4 assets in 3 states;
+  - 7 work orders in every state, with exact created, completed and due dates;
+  - 4 plans at the 30-day boundary (+10, +30, +31, inactive);
+  - 4 inspections inside and outside the period, one already corrected.
+
+  Every summary figure is asserted exactly, for the default and a 70-day period. Each dashboard figure
+  also equals the `totalElements` of the list it links to.
+- **Export:**
+  - BOM, headers and row count;
+  - `=HYPERLINK(…)` exported as `'=HYPERLINK(…)` and `+cmd|calc` as `'+cmd|calc`;
+  - commas and quotes escaped;
+  - filters by status, due date and completion date;
+  - 400 for an unknown status or `to` before `from`, 403 for technicians, 401 anonymous.
+- **Audit** (`AuditIT`):
+  - user creation and password reset are audited with the admin as actor, and no password or hash
+    appears anywhere in the table;
+  - a duplicate asset (409) and an invalid transition (409) add no row;
+  - the work-order lifecycle records the supervisor for CREATED and VERIFIED, and the technician for
+    STARTED and COMPLETED;
+  - a job-generated order is audited with no actor;
+  - sign-ins are linked to the account, while a typed unknown name is never stored;
+  - supervisors get 403 on the log, and POST and DELETE get 405.
+
+I started the Phase 4 commit with Compose, then the Phase 5 tree on the **same** volume. Flyway applied only V5,
+and the existing 6 work orders were kept. Against the running app:
+- the demo supervisor's summary matched SQL counts taken directly in MySQL: 11 active and 1 out-of-service
+  assets, 1 open, 1 assigned, 1 in progress, 2 overdue, 1 awaiting verification, 3 plans due within 30 days,
+  2 failures awaiting correction;
+- the CSV download had the right headers (`text/csv`, attachment, `no-store`) and started with the BOM;
+- tech1 got 403 on `/reports`, and supervisors got 403 on the audit log;
+- an asset creation and a work-order cancellation each produced one audit row naming the supervisor;
+- the duplicate asset and the repeated cancel (409) produced none;
+- the failed sign-in stored "unknown account", not the typed text.
+
+The CSV also exposed a demo-data flaw from Phase 3: the seeded verified order showed completion four
+days before its creation date. That seed now stamps every step at seeding time; a fresh stack was checked.
+
 ## Quick start (Docker)
 
 Requirements: Docker with Compose v2.
@@ -257,6 +319,9 @@ RFC 9457 `application/problem+json`. Interactive documentation (signed in): `/sw
 | POST | `/api/v1/inspections` | any signed-in user | `{"assetId":1,"outcome":"FAIL","notes":"…","inspectedAt":"2026-12-10T09:30"}` (local time, optional) |
 | GET | `/api/v1/inspections/{id}` | any signed-in user | |
 | POST | `/api/v1/inspections/{id}/corrective-order` | admin, supervisor | `{"dueDate":"…","priority":"HIGH","assigneeId":3,"version":0}` → 201 work order; 409 if not FAIL or already corrected |
+| GET | `/api/v1/reports/summary` | admin, supervisor | dashboard figures; `siteId`, `from`, `to` (business dates, default last 30 days) |
+| GET | `/api/v1/reports/work-orders.csv` | admin, supervisor | `status`, `siteId`, `from`, `to`, `dateField` (`DUE` default, `CREATED`, `COMPLETED`); CSV attachment, ≤ 50,000 rows |
+| GET | `/api/v1/audit-events` | admin | `action`, `entityType`, `entityId`, `actorId`, `from`, `to`, `page`, `size`; newest first; read-only |
 
 Example (from a signed-in browser session, CSRF token in `X-CSRF-TOKEN`):
 
@@ -274,7 +339,10 @@ PATCH /api/v1/assets/15
 
 - Session revocation uses an in-memory registry: correct for one instance; clustering would need a
   shared session store.
-- Dashboard metrics, reports and the audit log follow in Phase 5.
+- Dashboard figures are computed on each request (indexed SQL counts, no cache); fine at this scale.
+- The audit log has no retention or archiving policy yet, and no tamper evidence beyond the application
+  offering no edit path (a database administrator can still change rows).
+- CSV export is capped at 50,000 rows per file; larger extracts need narrower filters.
 - Retiring an asset does not deactivate its plans automatically; such plans simply stop generating (409 on manual generate).
 - Work orders have no attachments or parts/labour tracking; the history is shown in full on the detail page.
 - Asset text search uses `LIKE '%…%'`, which cannot use an index: fine for thousands of assets, but a

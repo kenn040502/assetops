@@ -164,3 +164,19 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .link-list { list-style: none; padding: 0; margin: 1rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .radio-row { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .radio-row label { font-weight: normal; display: inline-flex; align-items: center; gap: .35rem; }
+
+/* Phase 5: dashboard tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
+.tile { display: block; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .85rem 1rem; color: var(--text); text-decoration: none; }
+a.tile:hover { border-color: var(--primary); }
+a.tile:focus-visible { outline: none; box-shadow: var(--focus); }
+.tile-value { display: block; font-size: 1.75rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tile-label { display: block; color: var(--muted); font-size: .85rem; }
+.tile.alert-tile .tile-value { color: var(--red); }
+.section-heading { font-size: 1rem; margin: 1.25rem 0 .5rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.compact-list { list-style: none; margin: 0; padding: 0; }
+.compact-list li { padding: .45rem 0; border-bottom: 1px solid var(--border); }
+.compact-list li:last-child { border-bottom: 0; }
+.details-json { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; word-break: break-word; }
+@media (max-width: 1100px) { .three-col { grid-template-columns: 1fr; } }

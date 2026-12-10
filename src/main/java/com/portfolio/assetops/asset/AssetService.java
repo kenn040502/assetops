@@ -4,13 +4,17 @@ import com.portfolio.assetops.asset.AssetDtos.AssetFilter;
 import com.portfolio.assetops.asset.AssetDtos.AssetForm;
 import com.portfolio.assetops.asset.AssetDtos.AssetPatch;
 import com.portfolio.assetops.asset.AssetDtos.AssetView;
+import com.portfolio.assetops.audit.AuditAction;
+import com.portfolio.assetops.audit.AuditService;
 import com.portfolio.assetops.common.BusinessCalendar;
 import com.portfolio.assetops.common.BusinessRuleException;
 import com.portfolio.assetops.common.ConflictException;
 import com.portfolio.assetops.common.NotFoundException;
 import com.portfolio.assetops.common.PageRequests;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -39,8 +43,10 @@ public class AssetService {
     private final AssetRepository assets;
     private final SiteRepository sites;
     private final BusinessCalendar calendar;
+    private final AuditService audit;
 
-    public AssetService(AssetRepository assets, SiteRepository sites, BusinessCalendar calendar) {
+    public AssetService(AssetRepository assets, SiteRepository sites, BusinessCalendar calendar, AuditService audit) {
+        this.audit = audit;
         this.assets = assets;
         this.sites = sites;
         this.calendar = calendar;
@@ -77,11 +83,13 @@ public class AssetService {
         Asset asset = new Asset(site(form.getSiteId()), code, form.getName(), form.getCategory(),
                 form.getCriticality(), form.getCommissionedOn());
         try {
-            return AssetView.from(assets.saveAndFlush(asset));
+            assets.saveAndFlush(asset);
         } catch (DataIntegrityViolationException e) {
             // Two concurrent creates both passed the exists-check; the unique key decided the winner.
             throw new ConflictException(DUPLICATE_CODE);
         }
+        audit.record(AuditAction.ASSET_CREATED, asset.getId(), Map.of("assetCode", code));
+        return AssetView.from(asset);
     }
 
     @Transactional
@@ -94,14 +102,23 @@ public class AssetService {
         if (asset.isRetired()) {
             throw new ConflictException("Retired assets cannot be modified");
         }
+        List<String> changed = new ArrayList<>();
         if (patch.name() != null) {
+            changed.add("name");
             if (patch.name().isBlank()) {
                 throw new BusinessRuleException("name", "must not be blank");
             }
             asset.rename(patch.name());
         }
         if (patch.siteId() != null) {
+            changed.add("siteId");
             asset.moveTo(site(patch.siteId()));
+        }
+        if (patch.category() != null) {
+            changed.add("category");
+        }
+        if (patch.criticality() != null) {
+            changed.add("criticality");
         }
         if (patch.category() != null || patch.criticality() != null) {
             asset.classify(
@@ -109,13 +126,20 @@ public class AssetService {
                     patch.criticality() != null ? patch.criticality() : asset.getCriticality());
         }
         if (patch.commissionedOn() != null) {
+            changed.add("commissionedOn");
             requireNotInFuture(patch.commissionedOn());
             asset.setCommissionedOn(patch.commissionedOn());
         }
         if (patch.status() != null) {
+            changed.add("status");
             asset.changeStatus(patch.status());
         }
         assets.flush(); // surfaces optimistic-lock conflicts inside this transaction
+        if (asset.isRetired()) {
+            audit.record(AuditAction.ASSET_RETIRED, asset.getId(), Map.of("assetCode", asset.getAssetCode()));
+        } else if (!changed.isEmpty()) {
+            audit.record(AuditAction.ASSET_UPDATED, asset.getId(), Map.of("changed", changed));
+        }
         return AssetView.from(asset);
     }
 

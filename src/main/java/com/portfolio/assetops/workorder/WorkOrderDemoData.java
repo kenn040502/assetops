@@ -8,7 +8,6 @@ import com.portfolio.assetops.user.UserRepository;
 import com.portfolio.assetops.workorder.WorkOrderEvent.Action;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -94,13 +93,14 @@ public class WorkOrderDemoData implements ApplicationRunner {
         created += seed("EFC-PT-510", WorkOrderType.CORRECTIVE, Priority.MEDIUM,
                 "Reading drifts +0.3 bar against reference gauge; recalibrate.", today.minusDays(5), sup,
                 wo -> {
-                    Instant earlier = now.minus(4, ChronoUnit.DAYS);
-                    assign(wo, tech2.get(), sup, earlier);
-                    wo.start(earlier);
-                    event(wo, tech2.get(), Action.STARTED, WorkOrderStatus.ASSIGNED, null, earlier);
+                    // Every step is stamped "now": created_at comes from JPA auditing, so backdating only
+                    // the later steps would show work completed before the order existed.
+                    assign(wo, tech2.get(), sup, now);
+                    wo.start(now);
+                    event(wo, tech2.get(), Action.STARTED, WorkOrderStatus.ASSIGNED, null, now);
                     String notes = "Recalibrated against reference; drift within 0.05 bar.";
-                    wo.complete(notes, earlier);
-                    event(wo, tech2.get(), Action.COMPLETED, WorkOrderStatus.IN_PROGRESS, notes, earlier);
+                    wo.complete(notes, now);
+                    event(wo, tech2.get(), Action.COMPLETED, WorkOrderStatus.IN_PROGRESS, notes, now);
                     wo.verify(sup, now);
                     event(wo, sup, Action.VERIFIED, WorkOrderStatus.COMPLETED, null, now);
                 });

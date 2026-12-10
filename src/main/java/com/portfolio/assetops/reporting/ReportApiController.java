@@ -1,0 +1,41 @@
+package com.portfolio.assetops.reporting;
+
+import com.portfolio.assetops.reporting.ReportDtos.ReportFilter;
+import com.portfolio.assetops.reporting.ReportDtos.Summary;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** {@code /api/v1/reports}: dashboard metrics and the CSV export. Admins and supervisors only. */
+@RestController
+@RequestMapping("/api/v1/reports")
+public class ReportApiController {
+
+    private final ReportService reports;
+    private final WorkOrderCsvExport csv;
+
+    public ReportApiController(ReportService reports, WorkOrderCsvExport csv) {
+        this.reports = reports;
+        this.csv = csv;
+    }
+
+    /** Optional {@code siteId}; {@code from}/{@code to} default to the last 30 days. */
+    @GetMapping("/summary")
+    Summary summary(@RequestParam(required = false) Long siteId,
+                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return reports.summary(siteId, from, to);
+    }
+
+    /** Filters: status, siteId, from, to, dateField (DUE, CREATED, COMPLETED). */
+    @GetMapping("/work-orders.csv")
+    void workOrdersCsv(@ModelAttribute ReportFilter filter, HttpServletResponse response) throws IOException {
+        csv.write(filter, response);
+    }
+}

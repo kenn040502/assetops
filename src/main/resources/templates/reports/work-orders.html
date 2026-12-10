@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Work order report')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('reports')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <div>
+                <h1>Work order report</h1>
+                <p class="muted" th:text="${total} + ' matching work order(s)'">0</p>
+            </div>
+            <a class="btn btn-primary" th:href="@{${csvLink}}" download>Download CSV</a>
+        </header>
+        <p class="alert alert-error" role="alert" th:if="${failure}" th:text="${failure}">error</p>
+
+        <form class="card filters" th:action="@{/reports}" method="get" role="search" aria-label="Report filters">
+            <div class="field">
+                <label for="status">Status</label>
+                <select id="status" name="status">
+                    <option value="">Any</option>
+                    <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.label()}"
+                            th:selected="${s == filter.status}">Status</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="siteId">Site</label>
+                <select id="siteId" name="siteId">
+                    <option value="">All sites</option>
+                    <option th:each="s : ${sites}" th:value="${s.id}" th:text="${s.code}"
+                            th:selected="${s.id == filter.siteId}">Site</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="dateField">Date</label>
+                <select id="dateField" name="dateField">
+                    <option th:each="d : ${dateFields}" th:value="${d}" th:text="${d.label()}"
+                            th:selected="${d == filter.effectiveDateField()}">Due</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="from">From</label>
+                <input id="from" name="from" type="date" th:value="${filter.from}">
+            </div>
+            <div class="field">
+                <label for="to">To</label>
+                <input id="to" name="to" type="date" th:value="${filter.to}">
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a class="btn btn-ghost" th:href="@{/reports}">Clear</a>
+            </div>
+        </form>
+
+        <section class="card">
+            <p class="empty" th:if="${rows.empty}">No work orders match these filters.</p>
+            <th:block th:unless="${rows.empty}">
+                <p class="muted small" th:if="${total > rows.size()}"
+                   th:text="'Showing the first ' + ${rows.size()} + ' rows; the CSV contains all ' + ${total} + ' (up to ' + ${maxExport} + ').'">preview</p>
+                <table class="table">
+                    <caption class="visually-hidden">Work order report preview</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">Asset</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Due</th>
+                        <th scope="col">Assignee</th>
+                        <th scope="col">Created</th>
+                        <th scope="col">Completed</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}">
+                        <td><a th:href="@{/work-orders/{id}(id=${r.id})}" th:text="'#' + ${r.id}">#1</a></td>
+                        <td><span class="mono" th:text="${r.assetCode}">P-101</span><br>
+                            <span class="muted small" th:text="${r.siteCode}">SITE</span></td>
+                        <td th:text="${r.type.label()}">Corrective</td>
+                        <td><span class="badge" th:classappend="${r.status.badge()}" th:text="${r.status.label()}">Open</span>
+                            <span class="badge badge-red" th:if="${r.overdue}">Overdue</span></td>
+                        <td th:text="${#temporals.format(r.dueDate, 'd MMM yyyy')}">date</td>
+                        <td th:text="${r.assigneeName} ?: '—'">Name</td>
+                        <td th:text="${#temporals.format(@businessCalendar.toBusinessTime(r.createdAt), 'd MMM yyyy')}">date</td>
+                        <td th:text="${r.completedAt} ? ${#temporals.format(@businessCalendar.toBusinessTime(r.completedAt), 'd MMM yyyy')} : '—'">date</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </th:block>
+            <p class="hint">The CSV opens safely in spreadsheet software: text that starts like a formula
+                (<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>) is exported as plain text.</p>
+        </section>
+    </main>
+</div>
+</body>
+</html>

@@ -2,6 +2,8 @@ package com.portfolio.assetops.workorder;
 
 import com.portfolio.assetops.asset.Asset;
 import com.portfolio.assetops.asset.AssetRepository;
+import com.portfolio.assetops.audit.AuditAction;
+import com.portfolio.assetops.audit.AuditService;
 import com.portfolio.assetops.common.BusinessCalendar;
 import com.portfolio.assetops.common.BusinessRuleException;
 import com.portfolio.assetops.common.NotFoundException;
@@ -20,7 +22,9 @@ import com.portfolio.assetops.workorder.WorkOrderDtos.WorkOrderFilter;
 import com.portfolio.assetops.workorder.WorkOrderDtos.WorkOrderView;
 import com.portfolio.assetops.workorder.WorkOrderEvent.Action;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Page;
@@ -57,9 +61,11 @@ public class WorkOrderService {
     private final AssetRepository assets;
     private final UserRepository users;
     private final BusinessCalendar calendar;
+    private final AuditService audit;
 
     public WorkOrderService(WorkOrderRepository orders, WorkOrderEventRepository events, AssetRepository assets,
-                            UserRepository users, BusinessCalendar calendar) {
+                            UserRepository users, BusinessCalendar calendar, AuditService audit) {
+        this.audit = audit;
         this.orders = orders;
         this.events = events;
         this.assets = assets;
@@ -113,6 +119,14 @@ public class WorkOrderService {
             record(wo, creator, Action.ASSIGNED, WorkOrderStatus.OPEN, "Assigned to " + technician.getDisplayName());
         }
         orders.flush();
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("assetId", asset.getId());
+        details.put("type", wo.getType());
+        details.put("priority", wo.getPriority());
+        if (technician != null) {
+            details.put("assigneeId", technician.getId());
+        }
+        audit.record(AuditAction.WORK_ORDER_CREATED, wo.getId(), details);
         return WorkOrderView.from(wo, calendar.today(), null);
     }
 
@@ -138,6 +152,8 @@ public class WorkOrderService {
         WorkOrder wo = orders.save(WorkOrder.generated(asset, planId, scheduledFor, priority, description, creator));
         record(wo, creator, Action.CREATED, null, "Generated from maintenance plan #" + planId
                 + " for the occurrence on " + scheduledFor);
+        audit.record(AuditAction.WORK_ORDER_GENERATED, wo.getId(),
+                Map.of("planId", planId, "scheduledFor", scheduledFor.toString()));
         return WorkOrderView.from(wo, calendar.today(), null);
     }
 
@@ -251,7 +267,23 @@ public class WorkOrderService {
         // would deadlock (found by WorkOrderApiIT's concurrent-verify test).
         orders.flush();
         record(wo, users.getReferenceById(actor.getId()), action, from, note);
+        Map<String, Object> details = new LinkedHashMap<>(); // ordered, so the log reads "from" then "to"
+        details.put("from", from);
+        details.put("to", wo.getStatus());
+        audit.record(auditAction(action), wo.getId(), details);
         return WorkOrderView.from(wo, calendar.today(), null);
+    }
+
+    private static AuditAction auditAction(Action action) {
+        return switch (action) {
+            case CREATED -> AuditAction.WORK_ORDER_CREATED;
+            case ASSIGNED -> AuditAction.WORK_ORDER_ASSIGNED;
+            case STARTED -> AuditAction.WORK_ORDER_STARTED;
+            case COMPLETED -> AuditAction.WORK_ORDER_COMPLETED;
+            case VERIFIED -> AuditAction.WORK_ORDER_VERIFIED;
+            case REOPENED -> AuditAction.WORK_ORDER_REOPENED;
+            case CANCELLED -> AuditAction.WORK_ORDER_CANCELLED;
+        };
     }
 
     private void record(WorkOrder wo, User actor, Action action, WorkOrderStatus from, String note) {

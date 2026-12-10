@@ -1,5 +1,6 @@
 package com.portfolio.assetops.asset;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.portfolio.assetops.asset.AssetDtos.AssetFilter;
 import com.portfolio.assetops.asset.AssetDtos.AssetForm;
 import com.portfolio.assetops.asset.AssetDtos.AssetPatch;
+import com.portfolio.assetops.audit.AuditService;
 import com.portfolio.assetops.common.BusinessCalendar;
 import com.portfolio.assetops.common.BusinessRuleException;
 import com.portfolio.assetops.common.ConflictException;
@@ -47,7 +49,7 @@ class AssetServiceTest {
         BusinessCalendar calendar = new BusinessCalendar(clock,
                 new AssetOpsProperties(ZoneId.of("Asia/Kuching"), new AssetOpsProperties.Demo(null),
                 AssetOpsProperties.Maintenance.defaults()));
-        service = new AssetService(assets, sites, calendar);
+        service = new AssetService(assets, sites, calendar, mock(AuditService.class));
         ReflectionTestUtils.setField(site, "id", 1L);
     }
 

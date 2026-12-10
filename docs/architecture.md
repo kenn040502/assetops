@@ -237,6 +237,65 @@ consistent with "Create/assign work orders: Admin, Supervisor". Inspections are 
 there is no edit or delete route. Inspection times are entered as business-local date-times (the
 HTML `datetime-local` control), stored in UTC, and cannot be in the future.
 
+### ADR-27 Audit events are written in the same transaction as the change (Phase 5)
+`AuditService.record` uses `Propagation.MANDATORY`: it refuses to run outside a transaction, and it
+joins the service's transaction, so the audit row commits or rolls back with the change it describes.
+A rejected mutation (validation error, 409) therefore leaves no audit row, and a committed change
+cannot lack one. The actor is taken from the security context, never from a request field; it is null
+only for the nightly job (ADR-24). Sign-in events have no business transaction, so
+`recordStandalone` writes them in their own (`REQUIRES_NEW`). Rejected: an asynchronous event
+listener or a separate log file, both of which can lose events or record changes that rolled back.
+Edge case, found by reasoning rather than testing: the audit row's foreign key takes a shared lock on
+the actor's `users` row, so two administrators editing *each other's* accounts at the same instant can
+deadlock in InnoDB. One of them gets 409 (the existing handler for pessimistic-lock failures) and
+can retry. Nothing is written half-way.
+
+### ADR-28 The audit log is append-only and holds no credentials (Phase 5)
+The `AuditEvent` entity is `@Immutable`, and its repository extends Spring Data's bare `Repository`,
+exposing only `save`, `count` and `search`, so there is no update or delete method to call. The API
+and page are GET-only and admin-only. Details are a small JSON object built from a map; `serialize`
+refuses any key containing `password`, `secret`, `token`, `hash` or `credential` (it throws, so a
+developer mistake fails tests instead of leaking), and truncates to 2000 characters. A password reset
+records only that it happened. For a failed sign-in, the typed user name is not stored, because
+people sometimes type a password into that field. If it matches an account, the event references that
+account's id; otherwise it records "unknown account". Tamper evidence against a database
+administrator (hash chaining, write-once storage) is out of scope and listed as a limitation.
+
+### ADR-29 Reporting queries use SQL directly (Phase 5)
+The summary is a handful of aggregate queries (`COUNT`/`SUM(CASE…)`) through
+`NamedParameterJdbcTemplate`, not entity loading: the dashboard must not pull thousands of rows to
+count them. Queries are fixed strings with optional fragments chosen in code and every value bound
+as a parameter, so there is no string concatenation of user input. The date field of the report is an
+enum mapped to a fixed column name. Timestamps are stored in UTC; a business-date range
+`[from, to]` is converted to UTC instants `[from 00:00, to+1 00:00)` in Asia/Kuching before binding.
+
+### ADR-30 Dashboard definitions match the lists they link to (Phase 5)
+Each figure has one definition, shared with the filtered list a tile links to. "Outstanding" is
+OPEN + ASSIGNED + IN_PROGRESS. "Overdue" is outstanding with a due date before the business date,
+the same rule as the work-order list. "Upcoming maintenance" is active plans due within 30 days,
+including overdue plans. "Awaiting correction" is a FAIL inspection with no corrective order, at any
+date, because an old unaddressed failure still needs action. Snapshot figures (states, overdue,
+upcoming) ignore the date range; flow figures (created, completed, failed inspections) use it.
+`ReportingIT` asserts that each figure equals the `totalElements` of its linked list.
+
+### ADR-31 CSV formula injection is neutralised at the writer (Phase 5)
+Spreadsheet programs execute cells beginning with `=`, `+`, `-` or `@` (and tab or CR in some
+versions), so a work-order description such as `=HYPERLINK(...)` could run when a manager opens the
+export. `CsvWriter.cell` prefixes such cells with `'` (OWASP's recommendation) and quotes every
+cell per RFC 4180, doubling embedded quotes. Doing it in the single writer, rather than at input,
+keeps stored data unchanged and protects every column, including ones added later. Every value is
+treated as text, so a negative number would also be prefixed; the export has no signed numeric
+columns, so this costs nothing today. The export
+counts rows first, so authorization and validation fail with a normal error response before any byte
+of the file is sent, and is capped at 50,000 rows.
+
+### ADR-32 Who sees reports and the audit log (Phase 5)
+Following the specification's permission table, reports and the dashboard figures are for
+administrators and supervisors. Technicians see their own counts (assigned, in progress, overdue,
+awaiting verification) and queue on the dashboard. The audit log contains user administration and
+sign-in events, so it is limited to administrators. Both rules are enforced by URL patterns and by
+`@PreAuthorize` on the services.
+
 ## Technologies deliberately not used
 MongoDB, MSSQL, AngularJS, Vue and Node are not included; they would add surface area without
 serving a requirement. The design could accommodate them: repositories isolate persistence (an

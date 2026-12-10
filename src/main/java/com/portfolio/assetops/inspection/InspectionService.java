@@ -2,6 +2,8 @@ package com.portfolio.assetops.inspection;
 
 import com.portfolio.assetops.asset.Asset;
 import com.portfolio.assetops.asset.AssetRepository;
+import com.portfolio.assetops.audit.AuditAction;
+import com.portfolio.assetops.audit.AuditService;
 import com.portfolio.assetops.common.BusinessCalendar;
 import com.portfolio.assetops.common.BusinessRuleException;
 import com.portfolio.assetops.common.NotFoundException;
@@ -17,6 +19,7 @@ import com.portfolio.assetops.workorder.WorkOrderDtos.WorkOrderView;
 import com.portfolio.assetops.workorder.WorkOrderService;
 import com.portfolio.assetops.workorder.WorkOrderType;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -50,9 +53,11 @@ public class InspectionService {
     private final UserRepository users;
     private final WorkOrderService workOrders;
     private final BusinessCalendar calendar;
+    private final AuditService audit;
 
     public InspectionService(InspectionRepository inspections, AssetRepository assets, UserRepository users,
-                             WorkOrderService workOrders, BusinessCalendar calendar) {
+                             WorkOrderService workOrders, BusinessCalendar calendar, AuditService audit) {
+        this.audit = audit;
         this.inspections = inspections;
         this.assets = assets;
         this.users = users;
@@ -97,6 +102,8 @@ public class InspectionService {
         Inspection inspection = inspections.save(new Inspection(asset, users.getReferenceById(actor.getId()),
                 inspectedAt, request.getOutcome(), request.getNotes()));
         inspections.flush();
+        audit.record(AuditAction.INSPECTION_RECORDED, inspection.getId(),
+                Map.of("assetId", asset.getId(), "outcome", request.getOutcome()));
         return get(inspection.getId());
     }
 
@@ -126,6 +133,7 @@ public class InspectionService {
 
         inspection.linkCorrectiveOrder(created.id());
         inspections.flush();
+        audit.record(AuditAction.CORRECTIVE_ORDER_RAISED, inspection.getId(), Map.of("workOrderId", created.id()));
         return created;
     }
 

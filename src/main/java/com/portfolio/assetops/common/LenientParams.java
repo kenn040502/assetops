@@ -1,5 +1,8 @@
 package com.portfolio.assetops.common;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+
 /**
  * Lenient parsing for browser list filters: an unparseable value (for example from a stale
  * bookmark) becomes {@code null}, i.e. "no filter", instead of failing the page. The JSON API
@@ -29,5 +32,17 @@ public final class LenientParams {
     /** Only the literal "true" enables a boolean filter. */
     public static Boolean toTrueOrNull(String value) {
         return "true".equalsIgnoreCase(value == null ? null : value.strip()) ? Boolean.TRUE : null;
+    }
+
+    /** An ISO date (yyyy-MM-dd), or null when blank or unparseable. */
+    public static LocalDate toDate(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.strip());
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 }

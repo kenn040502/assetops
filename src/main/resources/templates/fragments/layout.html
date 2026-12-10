@@ -33,6 +33,9 @@
             <li><a th:href="@{/assets}" th:classappend="${active == 'assets'} ? 'active'"
                    th:attr="aria-current=${active == 'assets'} ? 'page' : null">Assets</a></li>
             <li sec:authorize="hasAnyRole('ADMIN', 'SUPERVISOR')">
+                <a th:href="@{/reports}" th:classappend="${active == 'reports'} ? 'active'"
+                   th:attr="aria-current=${active == 'reports'} ? 'page' : null">Reports</a></li>
+            <li sec:authorize="hasAnyRole('ADMIN', 'SUPERVISOR')">
                 <a th:href="@{/sites}" th:classappend="${active == 'sites'} ? 'active'"
                    th:attr="aria-current=${active == 'sites'} ? 'page' : null">Sites</a></li>
         </ul>
@@ -41,6 +44,8 @@
             <ul class="nav">
                 <li><a th:href="@{/admin/users}" th:classappend="${active == 'users'} ? 'active'"
                        th:attr="aria-current=${active == 'users'} ? 'page' : null">Users</a></li>
+                <li><a th:href="@{/admin/audit}" th:classappend="${active == 'audit'} ? 'active'"
+                       th:attr="aria-current=${active == 'audit'} ? 'page' : null">Audit log</a></li>
             </ul>
         </th:block>
     </nav>

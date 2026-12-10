@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Audit log')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('audit')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <div>
+                <h1>Audit log</h1>
+                <p class="muted" th:text="${results.totalElements} + ' event(s). Read-only: audit records cannot be edited or deleted in the application.'">0</p>
+            </div>
+        </header>
+
+        <form class="card filters" th:action="@{/admin/audit}" method="get" role="search" aria-label="Filter audit events">
+            <div class="field">
+                <label for="action">Action</label>
+                <select id="action" name="action">
+                    <option value="">Any</option>
+                    <option th:each="a : ${actions}" th:value="${a}" th:text="${a.label()}"
+                            th:selected="${a == filter.action}">Action</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="entityType">Entity</label>
+                <select id="entityType" name="entityType">
+                    <option value="">Any</option>
+                    <option th:each="t : ${entityTypes}" th:value="${t}" th:text="${t}"
+                            th:selected="${t == filter.entityType}">Type</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="entityId">Entity ID</label>
+                <input id="entityId" name="entityId" type="number" min="1" th:value="${filter.entityId}">
+            </div>
+            <div class="field">
+                <label for="from">From</label>
+                <input id="from" name="from" type="date" th:value="${filter.from}">
+            </div>
+            <div class="field">
+                <label for="to">To</label>
+                <input id="to" name="to" type="date" th:value="${filter.to}">
+            </div>
+            <input type="hidden" name="actorId" th:if="${filter.actorId}" th:value="${filter.actorId}">
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a class="btn btn-ghost" th:href="@{/admin/audit}">Clear</a>
+            </div>
+        </form>
+
+        <section class="card">
+            <p class="empty" th:if="${results.empty}">No audit events match these filters.</p>
+            <table class="table" th:unless="${results.empty}">
+                <caption class="visually-hidden">Audit events, newest first</caption>
+                <thead>
+                <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Actor</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Entity</th>
+                    <th scope="col">Details</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="e : ${results.content}">
+                    <td th:text="${#temporals.format(@businessCalendar.toBusinessTime(e.occurredAt), 'd MMM yyyy HH:mm:ss')}">time</td>
+                    <td>
+                        <a th:if="${e.actorId}" th:href="@{/admin/audit(actorId=${e.actorId})}" th:text="${e.actorName}">Name</a>
+                        <span th:unless="${e.actorId}" class="muted">System / unknown</span>
+                    </td>
+                    <td th:text="${e.action.label()}">Action</td>
+                    <td>
+                        <a th:href="@{/admin/audit(entityType=${e.entityType},entityId=${e.entityId})}"
+                           th:text="${e.entityType + (e.entityId == null ? '' : ' #' + e.entityId)}">ASSET #1</a>
+                    </td>
+                    <td class="details-json" th:text="${e.details} ?: '—'">{}</td>
+                </tr>
+                </tbody>
+            </table>
+            <nav class="pagination" aria-label="Pagination" th:if="${results.totalPages > 1}">
+                <a th:if="${results.hasPrevious()}" th:href="@{${pageBase}(page=${results.number - 1})}" rel="prev">&larr; Newer</a>
+                <span th:text="'Page ' + ${results.number + 1} + ' of ' + ${results.totalPages}">Page 1 of 2</span>
+                <a th:if="${results.hasNext()}" th:href="@{${pageBase}(page=${results.number + 1})}" rel="next">Older &rarr;</a>
+            </nav>
+        </section>
+    </main>
+</div>
+</body>
+</html>
