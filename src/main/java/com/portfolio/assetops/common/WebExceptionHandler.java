@@ -24,6 +24,13 @@ public class WebExceptionHandler {
         return errorView(HttpStatus.NOT_FOUND, e.getMessage(), model, response);
     }
 
+    /** Reached only for invalid query input (e.g. page size over 100); forms handle their own rule errors. */
+    @ExceptionHandler(BusinessRuleException.class)
+    String badRequest(BusinessRuleException e, Model model, HttpServletResponse response) {
+        String message = e.getField() == null ? e.getMessage() : e.getField() + " " + e.getMessage();
+        return errorView(HttpStatus.BAD_REQUEST, message, model, response);
+    }
+
     @ExceptionHandler({ConflictException.class})
     String conflict(ConflictException e, Model model, HttpServletResponse response) {
         return errorView(HttpStatus.CONFLICT, e.getMessage(), model, response);

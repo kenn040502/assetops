@@ -16,7 +16,7 @@ a WAR to Apache Tomcat 10.1.
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Maven skeleton, MySQL, Flyway, Docker, security | **Done** — gate verified (see below) |
-| 2 | Asset CRUD and search | Not started |
+| 2 | Asset CRUD and search | **Done** — gate verified (see below) |
 | 3 | Work orders and assignment | Not started |
 | 4 | Maintenance plans and inspections | Not started |
 | 5 | Dashboard, reports and audit | Not started |
@@ -47,6 +47,34 @@ anonymous API calls got a 401 problem response, and a POST without a CSRF token 
 app restart the schema was up to date, the seed created 0 new accounts and logins still worked.
 MySQL had no host port mapping. GitHub Actions run #1 (ubuntu-24.04) passed both jobs:
 `./mvnw verify` with Testcontainers, and the Docker image build plus compose validation.
+
+### Phase 2 checklist
+- [x] Migration `V2__create_sites_and_assets.sql`: FK to sites, unique asset code (case-insensitive
+      collation), CHECK constraints on enums, indexes on site/status and status
+- [x] Asset create, view, edit, search; filters by text, site, category, criticality and status
+- [x] Assets are retired, never deleted; retirement needs a confirmation page and is terminal
+- [x] Asset codes stored in canonical upper case and immutable; duplicates → 409 (API) or field error (web),
+      including concurrent creates, which the unique key resolves to exactly one row
+- [x] Commissioning date cannot be in the future, judged by the Asia/Kuching business date
+- [x] Optimistic locking: edits carry the version the user saw; stale edits → 409
+- [x] Technicians can read but not create, edit or retire, enforced at URL and service level
+- [x] REST `GET/POST /api/v1/assets`, `GET/PATCH /api/v1/assets/{id}` with pagination (default 20,
+      max 100), allowlisted sorting, RFC 9457 errors; LIKE wildcards in search text are escaped
+- [x] Web pages: filterable, paginated list with bookmarkable GET filters; detail; create/edit forms; retire
+      confirmation; site list and creation for managers; no JavaScript required
+- [x] Demo profile adds 3 fictional sites and 13 assets (pumps, compressors, generators, sensors…)
+- [x] 83 automated tests passing (27 unit, 56 integration)
+
+**Phase 2 gate evidence (2026-12-10):** `./mvnw clean verify` → BUILD SUCCESS, 83 tests, 0 failures.
+I started the Phase 1 commit with Compose, then the staged Phase 2 tree on the **same** database
+volume. Flyway reported the schema at version 1, applied only V2, and kept the existing users.
+Against the running app:
+- the technician listed active pumps through the API;
+- the supervisor created an asset through the web form (302 to its detail page) and another through
+  the API (201, version 0);
+- a duplicate code typed in lower case was rejected with a field error;
+- the technician got 403 for both an API create and the web create form;
+- the new rows were present in MySQL and the rejected one was absent.
 
 ## Quick start (Docker)
 
@@ -109,13 +137,34 @@ Tomcat 10.1 is documented and verified in Phase 6.
 ## API
 
 Base path `/api/v1`, JSON, session authentication with CSRF for browser clients. Errors use
-RFC 9457 `application/problem+json`. Implemented so far: `GET /api/v1/me`.
-Interactive documentation (signed in): `/swagger-ui.html`.
+RFC 9457 `application/problem+json`. Interactive documentation (signed in): `/swagger-ui.html`.
+
+| Method | Endpoint | Who | Notes |
+|---|---|---|---|
+| GET | `/api/v1/me` | any signed-in user | caller identity |
+| GET | `/api/v1/assets` | any signed-in user | `q`, `siteId`, `category`, `criticality`, `status`, `page`, `size` (≤ 100), `sort` (`assetCode`, `name`, `status`, `commissionedOn`, `updatedAt` + `,asc`/`,desc`) |
+| POST | `/api/v1/assets` | admin, supervisor | 201 + `Location`; 409 on duplicate code |
+| GET | `/api/v1/assets/{id}` | any signed-in user | 404 if missing |
+| PATCH | `/api/v1/assets/{id}` | admin, supervisor | partial update; `version` required; `{"status":"RETIRED"}` retires |
+
+Example (from a signed-in browser session, CSRF token in `X-CSRF-TOKEN`):
+
+```http
+POST /api/v1/assets
+{"assetCode":"RSP-C-150","name":"Booster compressor","siteId":2,"category":"COMPRESSOR","criticality":"MEDIUM"}
+→ 201 Created, Location: /api/v1/assets/15
+
+PATCH /api/v1/assets/15
+{"criticality":"HIGH","version":0}
+→ 200 OK (version 1); repeating with "version":0 → 409 Version conflict
+```
 
 ## Known limitations (current phase)
 
 - Session revocation uses an in-memory registry: correct for one instance; clustering would need a
   shared session store.
-- Only the user/security module exists; asset, maintenance, work-order, inspection, reporting and
-  audit modules follow in Phases 2–5.
+- Work-order, maintenance, inspection, reporting and audit modules follow in Phases 3–5.
+- Asset text search uses `LIKE '%…%'`, which cannot use an index: fine for thousands of assets, but a
+  much larger register would need a full-text index.
+- PATCH cannot clear `commissionedOn` (null means "unchanged"); asset codes cannot be renamed by design.
 - Not production-ready: no TLS termination, backup automation or load testing yet (Phase 6 documents these).

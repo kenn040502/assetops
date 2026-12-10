@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head(${asset.assetCode})}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('assets')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/assets}">Assets</a> / <span th:text="${asset.assetCode}">P-101</span></p>
+        <header class="page-header">
+            <div>
+                <h1><span class="mono" th:text="${asset.assetCode}">P-101</span> · <span th:text="${asset.name}">Name</span></h1>
+                <p>
+                    <span class="badge" th:classappend="${asset.status.badge()}" th:text="${asset.status.label()}">Active</span>
+                    <span class="badge" th:classappend="${asset.criticality.badge()}"
+                          th:text="${asset.criticality.label()} + ' criticality'">High</span>
+                </p>
+            </div>
+            <div class="header-actions" sec:authorize="hasAnyRole('ADMIN', 'SUPERVISOR')" th:if="${asset.status.name() != 'RETIRED'}">
+                <a class="btn btn-primary" th:href="@{/assets/{id}/edit(id=${asset.id})}">Edit</a>
+                <a class="btn btn-ghost" th:href="@{/assets/{id}/retire(id=${asset.id})}">Retire…</a>
+            </div>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <section class="card">
+            <h2>Details</h2>
+            <dl class="details">
+                <dt>Site</dt>
+                <dd th:text="${asset.siteCode + ' · ' + asset.siteName}">SITE · Name</dd>
+                <dt>Category</dt>
+                <dd th:text="${asset.category.label()}">Pump</dd>
+                <dt>Commissioned</dt>
+                <dd th:text="${asset.commissionedOn} ? ${#temporals.format(asset.commissionedOn, 'd MMM yyyy')} : 'Not recorded'">date</dd>
+                <dt>Last updated</dt>
+                <dd th:text="${#temporals.format(@businessCalendar.toBusinessTime(asset.updatedAt), 'd MMM yyyy, HH:mm')} + ' (' + ${@businessCalendar.zone()} + ')'">time</dd>
+            </dl>
+            <p class="muted small" th:if="${asset.status.name() == 'RETIRED'}">
+                This asset is retired. Its record is kept for history and can no longer be edited.
+            </p>
+        </section>
+    </main>
+</div>
+</body>
+</html>

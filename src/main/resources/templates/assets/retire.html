@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Retire ' + ${asset.assetCode})}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('assets')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/assets}">Assets</a> /
+            <a th:href="@{/assets/{id}(id=${asset.id})}" th:text="${asset.assetCode}">P-101</a> / Retire</p>
+        <section class="card narrow danger-zone">
+            <h1>Retire <span class="mono" th:text="${asset.assetCode}">P-101</span>?</h1>
+            <p th:if="${asset.status.name() != 'RETIRED'}">
+                <strong th:text="${asset.name}">Name</strong> will be marked as retired. Its history is kept, but it
+                can no longer be edited or used for new maintenance. <strong>This cannot be undone.</strong>
+            </p>
+            <p th:if="${asset.status.name() == 'RETIRED'}">This asset is already retired.</p>
+            <form th:if="${asset.status.name() != 'RETIRED'}" th:action="@{/assets/{id}/retire(id=${asset.id})}"
+                  method="post" class="form-actions">
+                <input type="hidden" name="version" th:value="${asset.version}">
+                <button type="submit" class="btn btn-danger">Retire asset</button>
+                <a class="btn btn-ghost" th:href="@{/assets/{id}(id=${asset.id})}">Cancel</a>
+            </form>
+        </section>
+    </main>
+</div>
+</body>
+</html>

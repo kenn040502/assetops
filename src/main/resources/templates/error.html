@@ -13,7 +13,7 @@
         <span th:case="*">Something went wrong</span>
     </h1>
     <!--/* Only messages set deliberately by WebExceptionHandler are shown (Boot's own are suppressed by include-message: never). */-->
-    <p class="muted" th:if="${(status == 404 or status == 409) and !#strings.isEmpty(message) and message != 'No message available'}"
+    <p class="muted" th:if="${(status == 400 or status == 404 or status == 409) and !#strings.isEmpty(message) and message != 'No message available'}"
        th:text="${message}">Details</p>
     <p><a class="btn btn-primary" th:href="@{/}">Back to dashboard</a></p>
 </main>

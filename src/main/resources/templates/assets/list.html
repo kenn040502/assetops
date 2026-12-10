@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('Assets')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('assets')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <div>
+                <h1>Assets</h1>
+                <p class="muted" th:text="${results.totalElements} + ' asset(s)' + (${filtered} ? ' match your filters' : ' registered')">0 assets</p>
+            </div>
+            <a class="btn btn-primary" th:href="@{/assets/new}" sec:authorize="hasAnyRole('ADMIN', 'SUPERVISOR')">New asset</a>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <!--/* Filters are a GET form: results are bookmarkable and work without JavaScript. */-->
+        <form class="card filters" th:action="@{/assets}" method="get" role="search" aria-label="Filter assets">
+            <div class="field">
+                <label for="q">Search</label>
+                <input id="q" name="q" type="search" th:value="${filter.q}" placeholder="Code or name">
+            </div>
+            <div class="field">
+                <label for="siteId">Site</label>
+                <select id="siteId" name="siteId">
+                    <option value="">All sites</option>
+                    <option th:each="s : ${sites}" th:value="${s.id}" th:text="${s.code + ' · ' + s.name}"
+                            th:selected="${s.id == filter.siteId}">Site</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="category">Category</label>
+                <select id="category" name="category">
+                    <option value="">All</option>
+                    <option th:each="c : ${categories}" th:value="${c}" th:text="${c.label()}"
+                            th:selected="${c == filter.category}">Category</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="criticality">Criticality</label>
+                <select id="criticality" name="criticality">
+                    <option value="">All</option>
+                    <option th:each="c : ${criticalities}" th:value="${c}" th:text="${c.label()}"
+                            th:selected="${c == filter.criticality}">Criticality</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="status">Status</label>
+                <select id="status" name="status">
+                    <option value="">All</option>
+                    <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.label()}"
+                            th:selected="${s == filter.status}">Status</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="sort">Sort by</label>
+                <select id="sort" name="sort">
+                    <option th:each="o : ${sortOptions}" th:value="${o.key}" th:text="${o.value}"
+                            th:selected="${o.key == sort}">Sort</option>
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a class="btn btn-ghost" th:href="@{/assets}" th:if="${filtered}">Clear</a>
+            </div>
+        </form>
+
+        <section class="card">
+            <div class="empty" th:if="${results.empty}">
+                <p th:if="${filtered}">No assets match these filters.</p>
+                <p th:unless="${filtered}">No assets have been registered yet.</p>
+            </div>
+            <table class="table" th:unless="${results.empty}">
+                <caption class="visually-hidden">Assets</caption>
+                <thead>
+                <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Site</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Criticality</th>
+                    <th scope="col">Status</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="a : ${results.content}">
+                    <td><a th:href="@{/assets/{id}(id=${a.id})}" th:text="${a.assetCode}" class="mono">P-101</a></td>
+                    <td th:text="${a.name}">Name</td>
+                    <td th:text="${a.siteCode}" th:title="${a.siteName}">SITE</td>
+                    <td th:text="${a.category.label()}">Pump</td>
+                    <td><span class="badge" th:classappend="${a.criticality.badge()}" th:text="${a.criticality.label()}">High</span></td>
+                    <td><span class="badge" th:classappend="${a.status.badge()}" th:text="${a.status.label()}">Active</span></td>
+                </tr>
+                </tbody>
+            </table>
+
+            <nav class="pagination" aria-label="Pagination" th:if="${results.totalPages > 1}">
+                <a th:if="${results.hasPrevious()}" th:href="@{${pageBase}(page=${results.number - 1})}" rel="prev">&larr; Previous</a>
+                <span th:text="'Page ' + ${results.number + 1} + ' of ' + ${results.totalPages}">Page 1 of 2</span>
+                <a th:if="${results.hasNext()}" th:href="@{${pageBase}(page=${results.number + 1})}" rel="next">Next &rarr;</a>
+            </nav>
+        </section>
+    </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Edit ' + ${asset.assetCode})}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('assets')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/assets}">Assets</a> /
+            <a th:href="@{/assets/{id}(id=${asset.id})}" th:text="${asset.assetCode}">P-101</a> / Edit</p>
+        <header class="page-header">
+            <h1>Edit <span class="mono" th:text="${asset.assetCode}">P-101</span></h1>
+        </header>
+
+        <section class="card narrow">
+            <form th:action="@{/assets/{id}(id=${asset.id})}" th:object="${form}" method="post" class="form" novalidate>
+                <p class="alert alert-error" role="alert" th:if="${#fields.hasErrors('*')}">Please correct the highlighted fields.</p>
+                <input type="hidden" th:field="*{version}">
+                <div class="field">
+                    <label for="name">Name</label>
+                    <input id="name" type="text" th:field="*{name}" required maxlength="150"
+                           th:attr="aria-invalid=${#fields.hasErrors('name')}">
+                    <p class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">error</p>
+                </div>
+                <div th:replace="~{assets/fields :: classification}"></div>
+                <div class="field">
+                    <label for="status">Status</label>
+                    <select id="status" th:field="*{status}">
+                        <option th:each="s : ${editableStatuses}" th:value="${s}" th:text="${s.label()}">Status</option>
+                    </select>
+                    <p class="hint">To retire this asset permanently, use “Retire…” on the asset page.</p>
+                    <p class="field-error" th:if="${#fields.hasErrors('status')}" th:errors="*{status}">error</p>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Save changes</button>
+                    <a class="btn btn-ghost" th:href="@{/assets/{id}(id=${asset.id})}">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+</body>
+</html>

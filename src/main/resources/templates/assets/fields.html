@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Fields shared by the create and edit forms. Must be included inside a th:object form. */-->
+<th:block th:fragment="classification">
+    <div class="field">
+        <label for="siteId">Site</label>
+        <select id="siteId" th:field="*{siteId}" required th:attr="aria-invalid=${#fields.hasErrors('siteId')}">
+            <option value="">Select a site</option>
+            <option th:each="s : ${sites}" th:value="${s.id}" th:text="${s.code + ' · ' + s.name}">Site</option>
+        </select>
+        <p class="field-error" th:if="${#fields.hasErrors('siteId')}" th:errors="*{siteId}">error</p>
+    </div>
+    <div class="field-row">
+        <div class="field">
+            <label for="category">Category</label>
+            <select id="category" th:field="*{category}" required th:attr="aria-invalid=${#fields.hasErrors('category')}">
+                <option value="">Select</option>
+                <option th:each="c : ${categories}" th:value="${c}" th:text="${c.label()}">Category</option>
+            </select>
+            <p class="field-error" th:if="${#fields.hasErrors('category')}" th:errors="*{category}">error</p>
+        </div>
+        <div class="field">
+            <label for="criticality">Criticality</label>
+            <select id="criticality" th:field="*{criticality}" required th:attr="aria-invalid=${#fields.hasErrors('criticality')}">
+                <option value="">Select</option>
+                <option th:each="c : ${criticalities}" th:value="${c}" th:text="${c.label()}">Criticality</option>
+            </select>
+            <p class="field-error" th:if="${#fields.hasErrors('criticality')}" th:errors="*{criticality}">error</p>
+        </div>
+    </div>
+    <div class="field">
+        <label for="commissionedOn">Commissioned on <span class="muted">(optional)</span></label>
+        <input id="commissionedOn" type="date" th:field="*{commissionedOn}"
+               th:attr="aria-invalid=${#fields.hasErrors('commissionedOn')}">
+        <p class="field-error" th:if="${#fields.hasErrors('commissionedOn')}" th:errors="*{commissionedOn}">error</p>
+    </div>
+</th:block>
+</body>
+</html>

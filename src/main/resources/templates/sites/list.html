@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Sites')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('sites')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header"><h1>Sites</h1></header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <div class="two-col">
+            <section class="card">
+                <h2>All sites</h2>
+                <p class="empty" th:if="${#lists.isEmpty(sites)}">No sites yet. Add the first one.</p>
+                <table class="table" th:unless="${#lists.isEmpty(sites)}">
+                    <thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col"><span class="visually-hidden">Assets</span></th></tr></thead>
+                    <tbody>
+                    <tr th:each="s : ${sites}">
+                        <td class="mono" th:text="${s.code}">CODE</td>
+                        <td th:text="${s.name}">Name</td>
+                        <td class="actions"><a th:href="@{/assets(siteId=${s.id})}">View assets</a></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <section class="card">
+                <h2>Add a site</h2>
+                <form th:action="@{/sites}" th:object="${form}" method="post" class="form" novalidate>
+                    <div class="field">
+                        <label for="code">Code</label>
+                        <input id="code" type="text" th:field="*{code}" class="mono" required maxlength="20"
+                               th:attr="aria-invalid=${#fields.hasErrors('code')}">
+                        <p class="field-error" th:if="${#fields.hasErrors('code')}" th:errors="*{code}">error</p>
+                    </div>
+                    <div class="field">
+                        <label for="siteName">Name</label>
+                        <input id="siteName" type="text" th:field="*{name}" required maxlength="120"
+                               th:attr="aria-invalid=${#fields.hasErrors('name')}">
+                        <p class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">error</p>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Add site</button>
+                </form>
+            </section>
+        </div>
+    </main>
+</div>
+</body>
+</html>

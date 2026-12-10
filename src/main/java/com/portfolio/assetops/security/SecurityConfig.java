@@ -2,6 +2,7 @@ package com.portfolio.assetops.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -37,6 +38,9 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    /** Roles allowed to manage assets, plans and work orders (spec section 3). */
+    private static final String[] MANAGER_ROLES = {"ADMIN", "SUPERVISOR"};
+
     private static final String CONTENT_SECURITY_POLICY = String.join("; ",
             "default-src 'self'",
             "script-src 'self'",
@@ -58,6 +62,11 @@ public class SecurityConfig {
                 .requestMatchers("/login", "/error").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                 .requestMatchers("/admin/**").hasRole("ADMIN")
+                // Asset register: anyone signed in may read; only managers may open forms or write.
+                .requestMatchers("/assets/new", "/assets/*/edit", "/assets/*/retire", "/sites/**")
+                    .hasAnyRole(MANAGER_ROLES)
+                .requestMatchers(HttpMethod.POST, "/assets", "/assets/*", "/api/v1/assets").hasAnyRole(MANAGER_ROLES)
+                .requestMatchers(HttpMethod.PATCH, "/api/v1/assets/*").hasAnyRole(MANAGER_ROLES)
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login")

@@ -1,5 +1,7 @@
 package com.portfolio.assetops;
 
+import com.portfolio.assetops.asset.Site;
+import com.portfolio.assetops.asset.SiteRepository;
 import com.portfolio.assetops.security.AppUserPrincipal;
 import com.portfolio.assetops.user.Role;
 import com.portfolio.assetops.user.TestUsers;
@@ -28,6 +30,9 @@ public abstract class IntegrationTestSupport {
     @Autowired
     protected TestUsers testUsers;
 
+    @Autowired
+    protected SiteRepository siteRepository;
+
     /** Creates a uniquely named user so tests never depend on each other's data. */
     protected User newUser(Role role) {
         return testUsers.create(uniqueEmail(role), role, PASSWORD, true);
@@ -35,6 +40,16 @@ public abstract class IntegrationTestSupport {
 
     protected User newDisabledUser(Role role) {
         return testUsers.create(uniqueEmail(role), role, PASSWORD, false);
+    }
+
+    /** A fresh site with a unique code, so list/filter assertions can be scoped to it. */
+    protected Site newSite() {
+        String code = "S" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        return siteRepository.saveAndFlush(new Site(code, "IT site " + code));
+    }
+
+    protected static String uniqueAssetCode() {
+        return "IT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
     protected static AppUserPrincipal principal(User user) {

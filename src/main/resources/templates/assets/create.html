@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('New asset')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('assets')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/assets}">Assets</a> / New</p>
+        <header class="page-header"><h1>New asset</h1></header>
+
+        <section class="card narrow">
+            <p class="alert alert-warning" th:if="${#lists.isEmpty(sites)}">
+                No sites exist yet. <a th:href="@{/sites}">Create a site</a> before registering assets.
+            </p>
+            <form th:action="@{/assets}" th:object="${form}" method="post" class="form" novalidate>
+                <p class="alert alert-error" role="alert" th:if="${#fields.hasErrors('*')}">Please correct the highlighted fields.</p>
+                <div class="field">
+                    <label for="assetCode">Asset code</label>
+                    <input id="assetCode" type="text" th:field="*{assetCode}" class="mono" required maxlength="40"
+                           th:attr="aria-invalid=${#fields.hasErrors('assetCode')}">
+                    <p class="hint">Tag identifier, e.g. NB-P-101. Stored in upper case and cannot be changed later.</p>
+                    <p class="field-error" th:if="${#fields.hasErrors('assetCode')}" th:errors="*{assetCode}">error</p>
+                </div>
+                <div class="field">
+                    <label for="name">Name</label>
+                    <input id="name" type="text" th:field="*{name}" required maxlength="150"
+                           th:attr="aria-invalid=${#fields.hasErrors('name')}">
+                    <p class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">error</p>
+                </div>
+                <div th:replace="~{assets/fields :: classification}"></div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Create asset</button>
+                    <a class="btn btn-ghost" th:href="@{/assets}">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+</body>
+</html>
