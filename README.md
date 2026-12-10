@@ -165,7 +165,7 @@ running app:
 - four concurrent supervisor requests produced one 201 and three 409s. The inspection was linked to one order,
   and MySQL held exactly one corrective order for the asset.
 
-All new pages returned 200 for both roles, apart from the expected 403 and 404. The app log had no errors.
+All new pages returned 200 for both roles, apart from the expected 403 and 404. The app log had no errors. GitHub Actions run 48597151115 passed on the Phase 4 commit (`84b9ef6`).
 
 ## Quick start (Docker)
 
