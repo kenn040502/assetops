@@ -8,7 +8,15 @@ a WAR to Apache Tomcat 10.1.
 > All data is synthetic and every site, asset and person is fictional. This is not an SLB product
 > and makes no claim of knowledge of any company's internal systems.
 
-- Architecture and decision log: [docs/architecture.md](docs/architecture.md)
+| | |
+|---|---|
+| ![Supervisor dashboard](docs/screenshots/01-dashboard-supervisor.png) | ![Work order with history](docs/screenshots/05-work-order-verified.png) |
+| ![Audit log](docs/screenshots/07-audit-trail.png) | ![OpenAPI documentation](docs/screenshots/08-api-docs.png) |
+
+- **Demo recording** (captioned, under two minutes): [docs/demo/assetops-demo.webm](docs/demo/assetops-demo.webm);
+  presenter script and trade-offs: [docs/demo.md](docs/demo.md)
+- Architecture and decision log (ADR-01 to ADR-35): [docs/architecture.md](docs/architecture.md)
+- Deployment (Docker, executable WAR, external Tomcat 10.1), backup/restore, operations: [docs/deployment.md](docs/deployment.md)
 - Product specification: [docs/specification.md](docs/specification.md)
 
 ## Progress
@@ -20,8 +28,8 @@ a WAR to Apache Tomcat 10.1.
 | 3 | Work orders and assignment | **Done** — gate verified (see below) |
 | 4 | Maintenance plans and inspections | **Done** — gate verified (see below) |
 | 5 | Dashboard, reports and audit | **Done** — gate verified (see below) |
-| 6 | Testing, deployment (external Tomcat) and documentation | Not started |
-| 7 | Optional PHP / Python integrations | Not started |
+| 6 | Testing, deployment (external Tomcat) and documentation | **Done** — gate verified (see below) |
+| 7 | Optional PHP / Python integrations | Not started (optional) |
 
 ### Phase 1 checklist
 - [x] Maven project with pinned wrapper (Maven 3.9.16), Spring Boot 3.5.16, Java 21, WAR packaging
@@ -230,6 +238,59 @@ The CSV also exposed a demo-data flaw from Phase 3: the seeded verified order sh
 days before its creation date. That seed now stamps every step at seeding time; a fresh stack was checked.
 GitHub Actions run 48602877334 passed on the Phase 5 commit (`3b5d233`).
 
+### Phase 6 checklist
+- [x] End-to-end browser test (`WorkOrderWorkflowE2EIT`, Playwright + headless Chromium) of the full work-order
+      workflow: supervisor creates and assigns, technician starts and completes from "My work", supervisor
+      verifies. Each user has a separate browser session, with real CSRF and CSP. Any browser console error
+      fails the test. Every run records video and screenshots
+- [x] Code coverage measured with JaCoCo (unit + integration, merged): report in `target/site/jacoco/`
+- [x] WAR deployed to a **standalone Apache Tomcat 10.1** with a container-managed JNDI datasource, at the
+      context path `/assetops`; template in `deploy/tomcat/assetops.xml.example`
+- [x] MySQL driver made `provided`, so an external Tomcat loads one driver (removed memory-leak warnings on shutdown)
+- [x] `scripts/smoke-test.sh`, a 43-check post-deployment test, used against Compose, executable WAR and Tomcat
+- [x] CI: browser test in `verify`; new job deploying to the official `tomcat:10.1` image; the README quick start
+      (`docker compose up`) started and smoke-tested in CI; recordings and coverage uploaded as artefacts
+- [x] README commands tested from a clean clone; backup and restore performed and verified
+- [x] Demo recording and screenshots (`DemoWalkthroughIT`, opt-in), presenter script `docs/demo.md`
+- [x] Deployment, backup/restore, operations and production limitations: `docs/deployment.md`; ADR-33 to 35
+- [x] 190 automated tests passing (69 unit, 121 integration including the browser test; the opt-in demo
+      recorder is skipped in normal runs)
+
+**Phase 6 gate evidence (2026-12-11):**
+- **Tests:** `./mvnw clean verify` → BUILD SUCCESS, 190 tests, 0 failures, 3 min 07 s.
+  - Coverage: 92.6 % of lines, 77.2 % of branches, 91.5 % of instructions. Measured only; there is no
+    minimum, so it cannot be gamed.
+  - The 25 % for the root package is the `main` and `configure` entry points, which run only when deployed.
+- **External Tomcat:** Apache Tomcat 10.1.63 (download checked against its SHA-512) on Windows 11 with
+  JDK 21.0.13, MySQL 8.4 in Docker, WAR at `/assetops`.
+  - Flyway migrated an empty schema (V1–V5), and the demo seed ran.
+  - No Hikari pool was created, so the app used the JNDI pool.
+  - `scripts/smoke-test.sh http://localhost:8080/assetops`: 43/43 passed.
+  - A run with a wrong password failed 28 checks with a non-zero exit, so the script does detect failures.
+  - Restart: the schema was up to date, nothing was seeded again, 43/43 passed.
+  - The JVM ran at UTC+8 (the machine's zone), and timestamps were still stored in UTC.
+  - The first shutdown logged JDBC-driver and thread memory-leak warnings. After making the driver
+    `provided` and redeploying, the smoke test still passed and the shutdown logged no warnings.
+  - The same procedure in the official `tomcat:10.1-jdk21-temurin-noble` image (Tomcat 10.1.62, Linux)
+    through `scripts/tomcat-deploy-check.sh`: 43/43.
+- **Clean clone:** `git clone` of the Phase 6 work (before the opt-in demo recorder and the OpenAPI title were
+  added; the final tree passed the full suite above and in CI), then the README commands as written:
+  - `./mvnw clean verify`: BUILD SUCCESS, 190 tests, 3 min 16 s.
+  - `cp .env.example .env && docker compose up --build`: healthy in 163 s, smoke test 36/36 (the 7
+    context-path checks apply only under a sub-path).
+  - `./mvnw clean package -DskipTests` and `java -jar target/assetops.war` with the documented variables
+    (database on port 33307): smoke test passed.
+  - `./mvnw test`: 69 unit tests passed.
+
+  Run as project `assetops-readme`, so nothing could touch another local stack.
+- **Backup and restore**, using the commands in `docs/deployment.md`:
+  1. `mysqldump` of the running stack.
+  2. `docker compose down -v`, so the volume was gone.
+  3. Database alone started, dump restored, application started.
+  4. Flyway reported the schema up to date and the seed skipped.
+  5. The 14 assets (including the smoke-test asset) and all 5 audit events were back.
+- **Browser test:** passed in each run above. Screenshots and video were reviewed by eye.
+
 ## Quick start (Docker)
 
 Requirements: Docker with Compose v2.
@@ -255,12 +316,25 @@ Data persists in the `db-data` volume (`docker compose down -v` deletes it).
 ## Build and test
 
 Requirements: JDK 21 and a running Docker daemon (integration tests start `mysql:8.4` with
-Testcontainers). Maven itself is downloaded by the wrapper.
+Testcontainers). Maven itself is downloaded by the wrapper. The first `verify` also downloads headless
+Chromium (about 150 MB, once) for the browser test; on a minimal Linux host, install its system libraries
+with `npx playwright install-deps chromium`.
 
 ```bash
-./mvnw clean verify          # unit tests (*Test) + integration tests (*IT)
+./mvnw clean verify          # unit (*Test) + integration (*IT) + browser end-to-end test; coverage report
 ./mvnw test                  # unit tests only, no Docker needed
 ```
+
+Results: `target/surefire-reports`, `target/failsafe-reports`, coverage in `target/site/jacoco/index.html`,
+browser-test video and screenshots in `target/e2e/`. To record the captioned demo, see [docs/demo.md](docs/demo.md).
+
+### Setup from a clean checkout
+1. Install Git, Docker (with Compose v2) and, for building and testing, JDK 21.
+2. `git clone <repository> && cd assetops`
+3. `cp .env.example .env` and replace the placeholder passwords. They work as-is on loopback only.
+4. `docker compose up --build`, then open <http://localhost:8080> and sign in with a demo account (table below).
+5. Optional: `./mvnw clean verify` to run every test,
+   `DEMO_USER_PASSWORD=<value from .env> scripts/smoke-test.sh http://localhost:8080` to check the running stack.
 
 On Windows use `mvnw.cmd` instead of `./mvnw`.
 
@@ -274,8 +348,9 @@ SPRING_PROFILES_ACTIVE=demo DEMO_USER_PASSWORD=... \
 java -jar target/assetops.war
 ```
 
-The database must exist and be empty or previously migrated by Flyway. Deployment to an external
-Tomcat 10.1 is documented and verified in Phase 6.
+The database must exist and be empty or previously migrated by Flyway. The WAR carries its MySQL
+driver for this mode (in `WEB-INF/lib-provided`). For an **external Tomcat 10.1** (JNDI datasource,
+driver in Tomcat's `lib`), follow [docs/deployment.md](docs/deployment.md#external-tomcat-101).
 
 ## Configuration
 
@@ -336,7 +411,7 @@ PATCH /api/v1/assets/15
 → 200 OK (version 1); repeating with "version":0 → 409 Version conflict
 ```
 
-## Known limitations (current phase)
+## Known limitations
 
 - Session revocation uses an in-memory registry: correct for one instance; clustering would need a
   shared session store.
@@ -349,4 +424,9 @@ PATCH /api/v1/assets/15
 - Asset text search uses `LIKE '%…%'`, which cannot use an index: fine for thousands of assets, but a
   much larger register would need a full-text index.
 - PATCH cannot clear `commissionedOn` (null means "unchanged"); asset codes cannot be renamed by design.
-- Not production-ready: no TLS termination, backup automation or load testing yet (Phase 6 documents these).
+- Not production-ready: no TLS termination, backup automation, monitoring, load or penetration testing;
+  see [docs/deployment.md](docs/deployment.md#production-limitations).
+- The browser test covers the main workflow only; the other pages are covered by MockMvc integration tests
+  and the HTTP smoke test. The demo recording is automated and captioned, with no voice-over.
+- Not built: the optional PHP/Laravel and Python integrations (Phase 7). MSSQL and MongoDB are not used
+  (see [architecture.md](docs/architecture.md#technologies-deliberately-not-used)).

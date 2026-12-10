@@ -296,6 +296,41 @@ awaiting verification) and queue on the dashboard. The audit log contains user a
 sign-in events, so it is limited to administrators. Both rules are enforced by URL patterns and by
 `@PreAuthorize` on the services.
 
+### ADR-33 One real-browser test of the full workflow (Phase 6)
+The specification requires an end-to-end browser smoke test of the work-order workflow.
+`WorkOrderWorkflowE2EIT` drives headless Chromium through Playwright against the application on a
+real port. It runs with the real security chain, CSRF tokens, Content-Security-Policy and a MySQL
+Testcontainer, and each user has a separate browser session. It is one test on purpose: MockMvc
+integration tests already cover the rules and edge cases quickly. The browser test proves the pieces
+work together as a user meets them: forms, redirects, cookies, CSP. It also fails on any browser
+console error. Playwright was chosen over Selenium because it ships a pinned browser, records video and
+waits for elements automatically, which avoids timing flakiness. The build installs only Chromium, in
+`pre-integration-test`. Each run records video and screenshots (`target/e2e`), which CI keeps as
+artefacts. The opt-in `DemoWalkthroughIT` reuses the approach to record the captioned demonstration.
+
+### ADR-34 External Tomcat: container-managed datasource, one JDBC driver (Phase 6)
+Under an external Tomcat the datasource is a JNDI resource in the context file
+(`deploy/tomcat/assetops.xml.example`), and `spring.datasource.jndi-name` makes Spring Boot use it.
+This is the conventional Tomcat arrangement: operators manage credentials and pool sizes in Tomcat,
+and the WAR carries no environment-specific settings. The MySQL driver is a `provided` dependency.
+Spring Boot packages it in `WEB-INF/lib-provided`, which `java -jar` uses and an external container
+ignores, so Tomcat loads exactly one driver, from its own `lib`. The first deployment had the driver in
+both places, and Tomcat logged driver and thread memory-leak warnings on shutdown. After the change the
+shutdown log has none. Spring Boot's `server.*` settings do not reach an external container, so the
+context file sets `SameSite=Lax` itself (see the table in [deployment.md](deployment.md)).
+
+### ADR-35 Deployments are checked by the same smoke test everywhere (Phase 6)
+`scripts/smoke-test.sh` checks a running instance over HTTP in 43 steps:
+- health, sign-in per role and session-cookie attributes;
+- every main page, and that every link carries the context path;
+- authorization, reports and the CSV export;
+- the error page, and an audited change.
+
+It runs against the README's Docker Compose quick start and the official Tomcat image in CI, and it
+was run against a standalone Tomcat on Windows. A deployment is called verified only when this script
+passes against it, not because the WAR builds. It was itself checked by running it with a wrong
+password: 28 checks failed and the exit code was non-zero.
+
 ## Technologies deliberately not used
 MongoDB, MSSQL, AngularJS, Vue and Node are not included; they would add surface area without
 serving a requirement. The design could accommodate them: repositories isolate persistence (an

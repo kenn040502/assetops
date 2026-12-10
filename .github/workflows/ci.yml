@@ -23,7 +23,12 @@ jobs:
           java-version: "21"
           cache: maven
 
-      # Runs surefire (*Test) and failsafe (*IT) suites; ITs start mysql:8.4 via Testcontainers.
+      # System libraries for headless Chromium (the browser itself is installed by the build).
+      - name: Install browser dependencies for the end-to-end test
+        run: npx --yes playwright@1.65.2 install-deps chromium
+
+      # Runs surefire (*Test) and failsafe (*IT) suites; ITs start mysql:8.4 via Testcontainers,
+      # and WorkOrderWorkflowE2EIT drives headless Chromium through the full work-order workflow.
       - name: ./mvnw verify
         run: ./mvnw -B verify
 
@@ -37,6 +42,35 @@ jobs:
             target/failsafe-reports/
           retention-days: 14
 
+      - name: Upload end-to-end recordings and coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-recordings-and-coverage
+          path: |
+            target/e2e/
+            target/site/jacoco/
+          retention-days: 14
+
+  tomcat:
+    name: External Tomcat 10.1 deployment
+    runs-on: ubuntu-24.04
+    needs: verify
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Package WAR
+        run: ./mvnw -B -q package -DskipTests
+      # Official tomcat:10.1 image, JNDI datasource, MySQL 8.4, context path /assetops, then smoke test.
+      - name: Deploy to Tomcat and smoke test
+        run: scripts/tomcat-deploy-check.sh
+
   docker:
     name: Container image and compose config
     runs-on: ubuntu-24.04
@@ -47,3 +81,12 @@ jobs:
         run: cp .env.example .env && docker compose config --quiet
       - name: Build image
         run: docker build -t assetops:ci .
+      # The README quick start, verbatim, followed by the smoke test against the running stack.
+      - name: Start with docker compose and smoke test
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait
+          DEMO_USER_PASSWORD=change-me-demo-password scripts/smoke-test.sh http://localhost:8080
+      - name: Compose logs
+        if: failure()
+        run: docker compose logs --tail=200

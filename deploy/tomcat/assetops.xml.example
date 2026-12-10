@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tomcat 10.1 context for AssetOps deployed as $CATALINA_BASE/webapps/assetops.war.
+
+  Copy to $CATALINA_BASE/conf/Catalina/localhost/assetops.xml (the file name sets the context
+  path /assetops; name it ROOT.xml to serve at /) and replace every CHANGE-ME value. This file holds
+  credentials: make it readable only by the account that runs Tomcat. See docs/deployment.md.
+
+  Requires the MySQL driver in $CATALINA_HOME/lib (mysql-connector-j-<version>.jar), because the
+  container, not the application, owns this connection pool.
+-->
+<Context>
+    <!-- Container-managed pool (Tomcat DBCP2). Keep the two time-zone URL parameters: the
+         application stores and reads UTC regardless of the JVM or MySQL server time zone. -->
+    <Resource name="jdbc/assetops" auth="Container" type="javax.sql.DataSource"
+              driverClassName="com.mysql.cj.jdbc.Driver"
+              url="jdbc:mysql://CHANGE-ME-HOST:3306/assetops?connectionTimeZone=UTC&amp;forceConnectionTimeZoneToSession=true&amp;sslMode=PREFERRED"
+              username="assetops" password="CHANGE-ME-DB-PASSWORD"
+              maxTotal="20" maxIdle="10" minIdle="2" maxWaitMillis="10000"
+              validationQuery="SELECT 1" testOnBorrow="true"
+              defaultAutoCommit="true" removeAbandonedOnBorrow="false"/>
+
+    <!-- Tells Spring Boot to use the pool above instead of building its own. -->
+    <Environment name="spring.datasource.jndi-name" value="java:comp/env/jdbc/assetops"
+                 type="java.lang.String" override="false"/>
+
+    <!-- Optional: seed the fictional demo accounts. Remove both lines for a real deployment. -->
+    <Parameter name="spring.profiles.active" value="demo" override="false"/>
+    <Parameter name="assetops.demo.password" value="CHANGE-ME-DEMO-PASSWORD" override="false"/>
+
+    <!-- Session cookie: SameSite=Lax like the embedded server. HttpOnly is Tomcat's default; the
+         cookie is marked Secure automatically when the request arrives over HTTPS. -->
+    <CookieProcessor sameSiteCookies="lax"/>
+</Context>
