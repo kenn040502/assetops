@@ -45,7 +45,8 @@ healthy, Flyway applied V1 to an empty schema, the admin, supervisor and technic
 signed in through the real login form with CSRF, the technician and supervisor got 403 on `/admin/users`,
 anonymous API calls got a 401 problem response, and a POST without a CSRF token got 403. After an
 app restart the schema was up to date, the seed created 0 new accounts and logins still worked.
-MySQL had no host port mapping. GitHub Actions has not run yet because no remote exists.
+MySQL had no host port mapping. GitHub Actions run #1 (ubuntu-24.04) passed both jobs:
+`./mvnw verify` with Testcontainers, and the Docker image build plus compose validation.
 
 ## Quick start (Docker)
 
