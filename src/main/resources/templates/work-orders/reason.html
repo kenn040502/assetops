@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${action == 'cancel'} ? 'Cancel work order' : 'Reopen work order')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('work-orders')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/work-orders}">Work orders</a> /
+            <a th:href="@{/work-orders/{id}(id=${order.id})}" th:text="'#' + ${order.id}">#1</a> /
+            <span th:text="${action == 'cancel'} ? 'Cancel' : 'Reopen'">Cancel</span></p>
+        <!--/* Confirmation step for cancel/reopen. A reason is mandatory and stored in the history. */-->
+        <section class="card narrow danger-zone">
+            <h1 th:text="${action == 'cancel'} ? 'Cancel work order #' + ${order.id} + '?' : 'Reopen work order #' + ${order.id} + '?'">Cancel?</h1>
+            <p th:if="${action == 'cancel'}">The order will be closed without the work being done. This cannot be undone.</p>
+            <p th:if="${action == 'reopen'}">The completion will be rejected and the order returned to
+                <strong th:text="${order.assigneeName}">the technician</strong>. Their notes are kept in the history.</p>
+            <form th:action="@{/work-orders/{id}/{action}(id=${order.id},action=${action})}" method="post" class="form">
+                <input type="hidden" name="version" th:value="${order.version}">
+                <div class="field">
+                    <label for="reason">Reason</label>
+                    <textarea id="reason" name="reason" rows="3" maxlength="500" required></textarea>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-danger"
+                            th:text="${action == 'cancel'} ? 'Cancel work order' : 'Reopen work order'">Confirm</button>
+                    <a class="btn btn-ghost" th:href="@{/work-orders/{id}(id=${order.id})}">Back</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+</body>
+</html>

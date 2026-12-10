@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Work order table shared by the list and the technician queue. */-->
+<table th:fragment="table(rows, caption)" class="table">
+    <caption class="visually-hidden" th:text="${caption}">Work orders</caption>
+    <thead>
+    <tr>
+        <th scope="col">#</th>
+        <th scope="col">Asset</th>
+        <th scope="col">Description</th>
+        <th scope="col">Priority</th>
+        <th scope="col">Due</th>
+        <th scope="col">Assignee</th>
+        <th scope="col">Status</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="o : ${rows}">
+        <td><a th:href="@{/work-orders/{id}(id=${o.id})}" th:text="'#' + ${o.id}">#1</a></td>
+        <td><span class="mono" th:text="${o.assetCode}">P-101</span><br>
+            <span class="muted small" th:text="${o.siteCode}">SITE</span></td>
+        <td class="truncate" th:text="${o.description}">Description</td>
+        <td><span class="badge" th:classappend="${o.priority.badge()}" th:text="${o.priority.label()}">High</span></td>
+        <td>
+            <time th:datetime="${o.dueDate}" th:text="${#temporals.format(o.dueDate, 'd MMM yyyy')}">date</time>
+            <span th:if="${o.overdue}" class="badge badge-red">Overdue</span>
+        </td>
+        <td th:text="${o.assigneeName} ?: '—'">Name</td>
+        <td><span class="badge" th:classappend="${o.status.badge()}" th:text="${o.status.label()}">Open</span></td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

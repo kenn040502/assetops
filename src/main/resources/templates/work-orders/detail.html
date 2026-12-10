@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Work order #' + ${order.id})}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('work-orders')}"></aside>
+    <main id="main" class="content">
+        <p class="breadcrumb"><a th:href="@{/work-orders}">Work orders</a> / <span th:text="'#' + ${order.id}">#1</span></p>
+        <header class="page-header">
+            <div>
+                <h1>
+                    <span th:text="'#' + ${order.id}">#1</span> ·
+                    <span th:text="${order.type.label()}">Corrective</span> work on
+                    <a class="mono" th:href="@{/assets/{id}(id=${order.assetId})}" th:text="${order.assetCode}">P-101</a>
+                </h1>
+                <p>
+                    <span class="badge" th:classappend="${order.status.badge()}" th:text="${order.status.label()}">Open</span>
+                    <span class="badge" th:classappend="${order.priority.badge()}" th:text="${order.priority.label()} + ' priority'">High</span>
+                    <span class="badge badge-red" th:if="${order.overdue}">Overdue</span>
+                </p>
+            </div>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <div class="two-col">
+            <div>
+                <section class="card">
+                    <h2>Details</h2>
+                    <dl class="details">
+                        <dt>Asset</dt>
+                        <dd th:text="${order.assetCode + ' · ' + order.assetName + ' (' + order.siteCode + ')'}">Asset</dd>
+                        <dt>Description</dt>
+                        <dd class="prewrap" th:text="${order.description}">Description</dd>
+                        <dt>Due</dt>
+                        <dd th:text="${#temporals.format(order.dueDate, 'EEE d MMM yyyy')}">date</dd>
+                        <dt>Assignee</dt>
+                        <dd th:text="${order.assigneeName} ?: 'Unassigned'">Name</dd>
+                        <dt>Created by</dt>
+                        <dd th:text="${order.createdByName}">Name</dd>
+                        <th:block th:if="${order.completionNotes}">
+                            <dt>Completion notes</dt>
+                            <dd class="prewrap" th:text="${order.completionNotes}">notes</dd>
+                        </th:block>
+                        <th:block th:if="${order.verifiedAt}">
+                            <dt>Verified</dt>
+                            <dd th:text="${order.verifiedByName} + ', ' + ${#temporals.format(@businessCalendar.toBusinessTime(order.verifiedAt), 'd MMM yyyy HH:mm')}">by</dd>
+                        </th:block>
+                        <th:block th:if="${order.statusReason}">
+                            <dt th:text="${order.status.name() == 'CANCELLED'} ? 'Cancellation reason' : 'Last reopen reason'">Reason</dt>
+                            <dd class="prewrap" th:text="${order.statusReason}">reason</dd>
+                        </th:block>
+                    </dl>
+                </section>
+
+                <section class="card" aria-labelledby="history-heading">
+                    <h2 id="history-heading">History</h2>
+                    <ol class="timeline">
+                        <li th:each="e : ${order.history}">
+                            <p>
+                                <strong th:text="${#strings.capitalize(#strings.toLowerCase(e.action))}">Created</strong>
+                                by <span th:text="${e.actorName}">Name</span>
+                                <span class="muted small" th:text="${#temporals.format(@businessCalendar.toBusinessTime(e.occurredAt), 'd MMM yyyy HH:mm')}">time</span>
+                            </p>
+                            <p class="prewrap muted" th:if="${e.note}" th:text="${e.note}">note</p>
+                        </li>
+                    </ol>
+                </section>
+            </div>
+
+            <!--/* Actions appear only when both the caller's role and the current status allow them.
+                   The server re-checks everything; this panel is convenience, not authorization. */-->
+            <section class="card" aria-labelledby="actions-heading">
+                <h2 id="actions-heading">Actions</h2>
+
+                <th:block th:if="${canManage and (order.status.name() == 'OPEN' or order.status.name() == 'ASSIGNED')}">
+                    <form th:action="@{/work-orders/{id}/assign(id=${order.id})}" method="post" class="form">
+                        <input type="hidden" name="version" th:value="${order.version}">
+                        <div class="field">
+                            <label for="assigneeId" th:text="${order.assigneeId} ? 'Reassign to' : 'Assign to'">Assign to</label>
+                            <select id="assigneeId" name="assigneeId" required>
+                                <option value="">Select a technician</option>
+                                <option th:each="t : ${technicians}" th:value="${t.id}" th:text="${t.displayName}"
+                                        th:selected="${t.id == order.assigneeId}">Tech</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Assign</button>
+                    </form>
+                    <p><a class="btn btn-ghost" th:href="@{/work-orders/{id}/cancel(id=${order.id})}">Cancel work order…</a></p>
+                </th:block>
+
+                <form th:if="${isAssignee and order.status.name() == 'ASSIGNED'}"
+                      th:action="@{/work-orders/{id}/start(id=${order.id})}" method="post">
+                    <input type="hidden" name="version" th:value="${order.version}">
+                    <button type="submit" class="btn btn-primary">Start work</button>
+                </form>
+
+                <form th:if="${isAssignee and order.status.name() == 'IN_PROGRESS'}"
+                      th:action="@{/work-orders/{id}/complete(id=${order.id})}" method="post" class="form">
+                    <input type="hidden" name="version" th:value="${order.version}">
+                    <div class="field">
+                        <label for="completionNotes">Completion notes</label>
+                        <textarea id="completionNotes" name="completionNotes" rows="5" maxlength="4000" required></textarea>
+                        <p class="hint">What was found and done. Required.</p>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Complete work</button>
+                </form>
+
+                <th:block th:if="${canManage and order.status.name() == 'COMPLETED'}">
+                    <form th:action="@{/work-orders/{id}/verify(id=${order.id})}" method="post">
+                        <input type="hidden" name="version" th:value="${order.version}">
+                        <button type="submit" class="btn btn-primary">Verify completion</button>
+                    </form>
+                    <p><a class="btn btn-ghost" th:href="@{/work-orders/{id}/reopen(id=${order.id})}">Reopen…</a></p>
+                </th:block>
+
+                <p class="muted small" th:if="${order.status.name() == 'VERIFIED' or order.status.name() == 'CANCELLED'}">
+                    This work order is closed.
+                </p>
+            </section>
+        </div>
+    </main>
+</div>
+</body>
+</html>

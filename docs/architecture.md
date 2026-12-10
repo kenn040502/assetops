@@ -138,6 +138,47 @@ query uses an entity graph to load each asset's site in the same SQL statement (
 links are built with `UriComponentsBuilder…encode()`, so search text cannot inject extra query
 parameters.
 
+### ADR-17 Work-order state machine lives in the entity (Phase 3)
+`WorkOrder` owns its transitions (`assign`, `start`, `complete`, `verify`, `reopen`, `cancel`). Each
+transition checks the current status and throws a 409 when it is not allowed, and the mutators are
+package-private, so only `WorkOrderService` can drive them. A parameterized unit test checks every
+status × action pair against the specification's table. CHECK constraints in V3 repeat the key
+invariants (for example, VERIFIED requires a verifier and a time; CANCELLED requires a reason), so a
+bug or a manual SQL edit cannot leave a row in an impossible state.
+Services check in a fixed order: visibility (404), version (409), state (409), input (400). Callers
+therefore never learn anything about an order they cannot see, and a stale form shows a version
+conflict before any validation message.
+
+### ADR-18 Explicit action endpoints instead of a generic status PATCH (Phase 3)
+The API exposes `POST /work-orders/{id}/start`, `/complete` and so on, not `PATCH {"status":…}`. Each
+action has its own role rule in `SecurityConfig` and in `@PreAuthorize`, its own required inputs
+(notes, reason, assignee) and its own event. A generic status field would push all of that into
+conditional validation, and authorization would depend on the request body.
+
+### ADR-19 Other technicians' work is invisible (404, not 403) (Phase 3)
+A technician who asks for an order assigned to someone else gets the same 404 as for a missing id,
+both on read and on every action, and list queries are always forced to their own assignee id
+whatever filter they send. Returning 403 would confirm that the id exists and leak workload
+information between users. Managers see all orders.
+
+### ADR-20 Write order under concurrency: versioned update before the event insert (Phase 3)
+Every transition updates the order (with a `version` check) and appends a `work_order_events` row. The
+first implementation inserted the event first. In InnoDB, the foreign-key check on that insert takes a
+shared lock on the parent order row. With several concurrent requests, each held the shared lock and
+then needed an exclusive lock for the update, so MySQL detected a deadlock and the losers got 500s.
+The integration test with four concurrent verifications caught this. The service now flushes the
+versioned UPDATE first, so the first writer takes the exclusive lock, the others wait and then match
+zero rows, and they get a clean 409 "Version conflict". As a safety net, any remaining lock failure
+(a deadlock victim or a lock-wait timeout) maps to 409 "Concurrent update", never 500. The test asserts
+exactly one success and three version conflicts.
+
+### ADR-21 Append-only history instead of the general audit log (Phase 3)
+Work-order events are domain history, shown to users on the detail page. They are written in the same
+transaction as the change, have no update or delete path, and record the actor, the from/to status
+and a note: completion notes, the cancel/reopen reason, and the previous notes when an order is
+reopened, so nothing is lost when an order goes round the loop again. The cross-cutting audit log
+for security-relevant actions is a separate concern (Phase 5).
+
 ## Technologies deliberately not used
 MongoDB, MSSQL, AngularJS, Vue and Node are not included; they would add surface area without
 serving a requirement. The design could accommodate them: repositories isolate persistence (an

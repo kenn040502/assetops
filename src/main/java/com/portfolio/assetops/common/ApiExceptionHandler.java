@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
@@ -48,6 +49,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail staleVersion(ObjectOptimisticLockingFailureException e, WebRequest request) {
         return problem(HttpStatus.CONFLICT, "Version conflict",
                 "The resource was modified by someone else. Reload it and retry.", request);
+    }
+
+    /** Deadlock victim or lock timeout: the request did nothing and can be retried. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    ProblemDetail lockContention(PessimisticLockingFailureException e, WebRequest request) {
+        log.warn("Lock contention: {}", e.getMostSpecificCause().getMessage());
+        return problem(HttpStatus.CONFLICT, "Concurrent update",
+                "Another change to this resource was in progress. Reload it and retry.", request);
     }
 
     @ExceptionHandler(BusinessRuleException.class)

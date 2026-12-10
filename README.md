@@ -17,7 +17,7 @@ a WAR to Apache Tomcat 10.1.
 |---|---|---|
 | 1 | Maven skeleton, MySQL, Flyway, Docker, security | **Done** — gate verified (see below) |
 | 2 | Asset CRUD and search | **Done** — gate verified (see below) |
-| 3 | Work orders and assignment | Not started |
+| 3 | Work orders and assignment | **Done** — gate verified (see below) |
 | 4 | Maintenance plans and inspections | Not started |
 | 5 | Dashboard, reports and audit | Not started |
 | 6 | Testing, deployment (external Tomcat) and documentation | Not started |
@@ -75,6 +75,46 @@ Against the running app:
 - a duplicate code typed in lower case was rejected with a field error;
 - the technician got 403 for both an API create and the web create form;
 - the new rows were present in MySQL and the rejected one was absent.
+
+### Phase 3 checklist
+- [x] Migration `V3__create_work_orders.sql`: work orders with FKs to assets and users, CHECK constraints
+      that make inconsistent rows impossible (e.g. a verified order without a verifier, a cancelled order
+      without a reason), indexes for status/due date and assignee/status; append-only `work_order_events`
+- [x] Lifecycle `OPEN → ASSIGNED → IN_PROGRESS → COMPLETED → VERIFIED`, plus reassign, cancel (before work
+      starts, reason required) and reopen (completed → assigned, reason required, previous notes kept in history)
+- [x] Invalid transitions → 409; missing completion notes or reasons → 400; stale version → 409
+- [x] Only managers create, assign, verify, cancel and reopen; only the assigned technician starts and completes
+- [x] A technician asking for another technician's order gets **404**, the same as a missing one; their
+      list and search are always restricted to their own work
+- [x] Assignee must be an enabled technician; retired assets cannot get new work orders; due dates cannot be in the past
+- [x] Overdue derived from the Asia/Kuching business date (never stored); closed work is never overdue
+- [x] Full history timeline per order (who, what, when, from/to status, note)
+- [x] Web: work-order list with filters, "My work" queue for technicians, create form (also from an asset
+      page), detail page offering only the actions the viewer may take, reason page for cancel/reopen
+- [x] Demo profile adds 6 work orders in every state, some overdue
+- [x] 119 automated tests passing (39 unit, 80 integration)
+
+**Phase 3 gate evidence (2026-12-10):** `./mvnw clean verify` → BUILD SUCCESS, 119 tests, 0 failures.
+The concurrency test (four simultaneous verifications of one order) first failed with MySQL deadlocks
+returning 500: see ADR-20 for the cause and the fix. After the fix, exactly one verification succeeds,
+the other three get 409, and the history holds one VERIFIED event.
+I started the Phase 2 commit with Compose, then the Phase 3 tree on the **same** volume. Flyway applied
+only V3, the 13 existing assets were kept, and the demo seed added the work orders. Against the running app:
+- the supervisor created a work order (201) and assigned it to tech1;
+- tech1 got 403 creating one;
+- tech2 got 404 both reading and starting tech1's order;
+- completing before starting got 409 ("Cannot complete a work order that is assigned");
+- the supervisor got 403 starting it;
+- tech1 started it;
+- completing without notes got 400 (`completionNotes: is required`);
+- tech1 completed it;
+- verifying with a stale version got 409 "Version conflict";
+- the supervisor verified it;
+- an anonymous request got 401;
+- tech1's list showed only their 3 orders, against 7 for the supervisor.
+
+In MySQL the order was VERIFIED at version 4, with five events (CREATED, ASSIGNED, STARTED, COMPLETED,
+VERIFIED) attributed to the right users.
 
 ## Quick start (Docker)
 
@@ -146,6 +186,15 @@ RFC 9457 `application/problem+json`. Interactive documentation (signed in): `/sw
 | POST | `/api/v1/assets` | admin, supervisor | 201 + `Location`; 409 on duplicate code |
 | GET | `/api/v1/assets/{id}` | any signed-in user | 404 if missing |
 | PATCH | `/api/v1/assets/{id}` | admin, supervisor | partial update; `version` required; `{"status":"RETIRED"}` retires |
+| GET | `/api/v1/work-orders` | any signed-in user | `status`, `active`, `assetId`, `siteId`, `assigneeId`, `type`, `priority`, `overdue`, `page`, `size`, `sort` (`dueDate`, `createdAt`, `updatedAt`, `status`); technicians always see only their own |
+| POST | `/api/v1/work-orders` | admin, supervisor | 201 + `Location`; optional `assigneeId` assigns immediately |
+| GET | `/api/v1/work-orders/{id}` | managers; assigned technician | includes `history`; 404 for other technicians |
+| POST | `/api/v1/work-orders/{id}/assign` | admin, supervisor | `{"assigneeId":3,"version":0}` (also reassigns) |
+| POST | `/api/v1/work-orders/{id}/start` | assigned technician | `{"version":1}` |
+| POST | `/api/v1/work-orders/{id}/complete` | assigned technician | `{"completionNotes":"…","version":2}` |
+| POST | `/api/v1/work-orders/{id}/verify` | admin, supervisor | `{"version":3}` |
+| POST | `/api/v1/work-orders/{id}/cancel` | admin, supervisor | `{"reason":"…","version":n}`; open or assigned only |
+| POST | `/api/v1/work-orders/{id}/reopen` | admin, supervisor | `{"reason":"…","version":n}`; completed only |
 
 Example (from a signed-in browser session, CSRF token in `X-CSRF-TOKEN`):
 
@@ -163,7 +212,8 @@ PATCH /api/v1/assets/15
 
 - Session revocation uses an in-memory registry: correct for one instance; clustering would need a
   shared session store.
-- Work-order, maintenance, inspection, reporting and audit modules follow in Phases 3–5.
+- Maintenance plans, inspections, dashboard metrics, reports and the audit log follow in Phases 4–5.
+- Work orders have no attachments or parts/labour tracking; the history is shown in full on the detail page.
 - Asset text search uses `LIKE '%…%'`, which cannot use an index: fine for thousands of assets, but a
   much larger register would need a full-text index.
 - PATCH cannot clear `commissionedOn` (null means "unchanged"); asset codes cannot be renamed by design.

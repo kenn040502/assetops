@@ -1,5 +1,6 @@
 package com.portfolio.assetops.asset;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,4 +23,7 @@ public interface AssetRepository extends JpaRepository<Asset, Long>, JpaSpecific
 
     @EntityGraph(attributePaths = "site")
     Optional<Asset> findWithSiteById(Long id);
+
+    @EntityGraph(attributePaths = "site")
+    List<Asset> findByStatusNotOrderByAssetCodeAsc(AssetStatus status);
 }

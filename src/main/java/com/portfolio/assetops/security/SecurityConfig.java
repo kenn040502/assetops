@@ -67,6 +67,17 @@ public class SecurityConfig {
                     .hasAnyRole(MANAGER_ROLES)
                 .requestMatchers(HttpMethod.POST, "/assets", "/assets/*", "/api/v1/assets").hasAnyRole(MANAGER_ROLES)
                 .requestMatchers(HttpMethod.PATCH, "/api/v1/assets/*").hasAnyRole(MANAGER_ROLES)
+                // Work orders: managers plan and close out work; technicians execute their own.
+                // Object-level ownership is enforced in WorkOrderService.
+                .requestMatchers("/work-orders/new", "/work-orders/*/cancel", "/work-orders/*/reopen")
+                    .hasAnyRole(MANAGER_ROLES)
+                .requestMatchers(HttpMethod.POST, "/work-orders", "/work-orders/*/assign", "/work-orders/*/verify",
+                        "/api/v1/work-orders", "/api/v1/work-orders/*/assign", "/api/v1/work-orders/*/verify",
+                        "/api/v1/work-orders/*/cancel", "/api/v1/work-orders/*/reopen")
+                    .hasAnyRole(MANAGER_ROLES)
+                .requestMatchers(HttpMethod.POST, "/work-orders/*/start", "/work-orders/*/complete",
+                        "/api/v1/work-orders/*/start", "/api/v1/work-orders/*/complete")
+                    .hasRole("TECHNICIAN")
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login")

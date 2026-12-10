@@ -1,5 +1,9 @@
 package com.portfolio.assetops;
 
+import com.portfolio.assetops.asset.Asset;
+import com.portfolio.assetops.asset.AssetCategory;
+import com.portfolio.assetops.asset.AssetRepository;
+import com.portfolio.assetops.asset.Criticality;
 import com.portfolio.assetops.asset.Site;
 import com.portfolio.assetops.asset.SiteRepository;
 import com.portfolio.assetops.security.AppUserPrincipal;
@@ -33,6 +37,9 @@ public abstract class IntegrationTestSupport {
     @Autowired
     protected SiteRepository siteRepository;
 
+    @Autowired
+    protected AssetRepository assetRepository;
+
     /** Creates a uniquely named user so tests never depend on each other's data. */
     protected User newUser(Role role) {
         return testUsers.create(uniqueEmail(role), role, PASSWORD, true);
@@ -46,6 +53,12 @@ public abstract class IntegrationTestSupport {
     protected Site newSite() {
         String code = "S" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         return siteRepository.saveAndFlush(new Site(code, "IT site " + code));
+    }
+
+    /** A fresh ACTIVE asset at a fresh site. */
+    protected Asset newAsset() {
+        return assetRepository.saveAndFlush(new Asset(newSite(), uniqueAssetCode(), "IT pump", AssetCategory.PUMP,
+                Criticality.HIGH, null));
     }
 
     protected static String uniqueAssetCode() {

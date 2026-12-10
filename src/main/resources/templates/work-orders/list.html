@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Work orders')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('work-orders')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <div>
+                <h1>Work orders</h1>
+                <p class="muted">
+                    <span th:text="${results.totalElements} + ' work order(s)'">0</span>
+                    <span th:unless="${canManage}">assigned to you</span>
+                </p>
+            </div>
+            <a class="btn btn-primary" th:href="@{/work-orders/new}" th:if="${canManage}">New work order</a>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <form class="card filters" th:action="@{/work-orders}" method="get" role="search" aria-label="Filter work orders">
+            <div class="field">
+                <label for="status">Status</label>
+                <select id="status" name="status">
+                    <option value="">Any</option>
+                    <option th:each="s : ${statuses}" th:value="${s}" th:text="${s.label()}"
+                            th:selected="${s == filter.status}">Status</option>
+                </select>
+            </div>
+            <div class="field" th:if="${canManage}">
+                <label for="siteId">Site</label>
+                <select id="siteId" name="siteId">
+                    <option value="">All sites</option>
+                    <option th:each="s : ${sites}" th:value="${s.id}" th:text="${s.code}"
+                            th:selected="${s.id == filter.siteId}">Site</option>
+                </select>
+            </div>
+            <div class="field" th:if="${canManage}">
+                <label for="assigneeId">Assignee</label>
+                <select id="assigneeId" name="assigneeId">
+                    <option value="">Anyone</option>
+                    <option th:each="t : ${technicians}" th:value="${t.id}" th:text="${t.displayName}"
+                            th:selected="${t.id == filter.assigneeId}">Tech</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="priority">Priority</label>
+                <select id="priority" name="priority">
+                    <option value="">Any</option>
+                    <option th:each="p : ${priorities}" th:value="${p}" th:text="${p.label()}"
+                            th:selected="${p == filter.priority}">Priority</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="type">Type</label>
+                <select id="type" name="type">
+                    <option value="">Any</option>
+                    <option th:each="t : ${types}" th:value="${t}" th:text="${t.label()}"
+                            th:selected="${t == filter.type}">Type</option>
+                </select>
+            </div>
+            <div class="field checks">
+                <label><input type="checkbox" name="active" value="true" th:checked="${filter.active}"> Outstanding only</label>
+                <label><input type="checkbox" name="overdue" value="true" th:checked="${filter.overdue}"> Overdue only</label>
+            </div>
+            <input type="hidden" name="assetId" th:if="${filter.assetId}" th:value="${filter.assetId}">
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a class="btn btn-ghost" th:href="@{/work-orders}">Clear</a>
+            </div>
+        </form>
+
+        <section class="card">
+            <p class="empty" th:if="${results.empty}">No work orders match these filters.</p>
+            <th:block th:unless="${results.empty}"><table th:replace="~{work-orders/fragments :: table(${results.content}, 'Work orders')}"></table></th:block>
+            <nav class="pagination" aria-label="Pagination" th:if="${results.totalPages > 1}">
+                <a th:if="${results.hasPrevious()}" th:href="@{${pageBase}(page=${results.number - 1})}" rel="prev">&larr; Previous</a>
+                <span th:text="'Page ' + ${results.number + 1} + ' of ' + ${results.totalPages}">Page 1 of 2</span>
+                <a th:if="${results.hasNext()}" th:href="@{${pageBase}(page=${results.number + 1})}" rel="next">Next &rarr;</a>
+            </nav>
+        </section>
+    </main>
+</div>
+</body>
+</html>

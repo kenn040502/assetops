@@ -21,6 +21,11 @@
         <ul class="nav">
             <li><a th:href="@{/}" th:classappend="${active == 'dashboard'} ? 'active'"
                    th:attr="aria-current=${active == 'dashboard'} ? 'page' : null">Dashboard</a></li>
+            <li sec:authorize="hasRole('TECHNICIAN')">
+                <a th:href="@{/my-work}" th:classappend="${active == 'my-work'} ? 'active'"
+                   th:attr="aria-current=${active == 'my-work'} ? 'page' : null">My work</a></li>
+            <li><a th:href="@{/work-orders}" th:classappend="${active == 'work-orders'} ? 'active'"
+                   th:attr="aria-current=${active == 'work-orders'} ? 'page' : null">Work orders</a></li>
             <li><a th:href="@{/assets}" th:classappend="${active == 'assets'} ? 'active'"
                    th:attr="aria-current=${active == 'assets'} ? 'page' : null">Assets</a></li>
             <li sec:authorize="hasAnyRole('ADMIN', 'SUPERVISOR')">

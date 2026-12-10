@@ -16,7 +16,8 @@
                 </p>
             </div>
             <div class="header-actions" sec:authorize="hasAnyRole('ADMIN', 'SUPERVISOR')" th:if="${asset.status.name() != 'RETIRED'}">
-                <a class="btn btn-primary" th:href="@{/assets/{id}/edit(id=${asset.id})}">Edit</a>
+                <a class="btn btn-primary" th:href="@{/work-orders/new(assetId=${asset.id})}">New work order</a>
+                <a class="btn btn-ghost" th:href="@{/assets/{id}/edit(id=${asset.id})}">Edit</a>
                 <a class="btn btn-ghost" th:href="@{/assets/{id}/retire(id=${asset.id})}">Retire…</a>
             </div>
         </header>
@@ -34,6 +35,7 @@
                 <dt>Last updated</dt>
                 <dd th:text="${#temporals.format(@businessCalendar.toBusinessTime(asset.updatedAt), 'd MMM yyyy, HH:mm')} + ' (' + ${@businessCalendar.zone()} + ')'">time</dd>
             </dl>
+            <p><a th:href="@{/work-orders(assetId=${asset.id})}">View work orders for this asset</a></p>
             <p class="muted small" th:if="${asset.status.name() == 'RETIRED'}">
                 This asset is retired. Its record is kept for history and can no longer be edited.
             </p>

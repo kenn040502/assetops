@@ -10,6 +10,7 @@ import com.portfolio.assetops.common.ConflictException;
 import com.portfolio.assetops.common.NotFoundException;
 import com.portfolio.assetops.common.PageRequests;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -52,6 +53,12 @@ public class AssetService {
     @PreAuthorize("isAuthenticated()")
     public Page<AssetView> search(AssetFilter filter, Pageable pageable) {
         return assets.findAll(AssetSpecifications.matching(filter), pageable).map(AssetView::from);
+    }
+
+    /** Assets that can still receive work (everything except RETIRED), for selection lists. */
+    @PreAuthorize("isAuthenticated()")
+    public List<AssetView> listServiceable() {
+        return assets.findByStatusNotOrderByAssetCodeAsc(AssetStatus.RETIRED).stream().map(AssetView::from).toList();
     }
 
     @PreAuthorize("isAuthenticated()")

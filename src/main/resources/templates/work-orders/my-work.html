@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('My work')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('my-work')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <div>
+                <h1>My work</h1>
+                <p class="muted">Outstanding work assigned to you, earliest due first.</p>
+            </div>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <section class="card" aria-labelledby="queue-heading">
+            <h2 id="queue-heading" th:text="'To do (' + ${queue.totalElements} + ')'">To do</h2>
+            <p class="empty" th:if="${queue.empty}">Nothing assigned to you right now.</p>
+            <th:block th:unless="${queue.empty}"><table th:replace="~{work-orders/fragments :: table(${queue.content}, 'Outstanding work')}"></table></th:block>
+        </section>
+
+        <section class="card" aria-labelledby="awaiting-heading">
+            <h2 id="awaiting-heading">Awaiting verification</h2>
+            <p class="empty" th:if="${awaiting.empty}">No completed work waiting for a supervisor.</p>
+            <th:block th:unless="${awaiting.empty}"><table th:replace="~{work-orders/fragments :: table(${awaiting.content}, 'Awaiting verification')}"></table></th:block>
+        </section>
+    </main>
+</div>
+</body>
+</html>

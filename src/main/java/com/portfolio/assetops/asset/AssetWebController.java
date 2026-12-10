@@ -1,5 +1,8 @@
 package com.portfolio.assetops.asset;
 
+import static com.portfolio.assetops.common.LenientParams.toEnum;
+import static com.portfolio.assetops.common.LenientParams.toLong;
+
 import com.portfolio.assetops.asset.AssetDtos.AssetEditForm;
 import com.portfolio.assetops.asset.AssetDtos.AssetFilter;
 import com.portfolio.assetops.asset.AssetDtos.AssetForm;
@@ -69,8 +72,8 @@ public class AssetWebController {
                 Model model) {
         // Browser filters are parsed leniently: a stale bookmark such as ?status=BOGUS drops that one
         // filter instead of failing the page. The JSON API stays strict and answers 400.
-        AssetFilter filter = new AssetFilter(q, parseLong(siteId), parseEnum(AssetCategory.class, category),
-                parseEnum(Criticality.class, criticality), parseEnum(AssetStatus.class, status));
+        AssetFilter filter = new AssetFilter(q, toLong(siteId), toEnum(AssetCategory.class, category),
+                toEnum(Criticality.class, criticality), toEnum(AssetStatus.class, status));
         model.addAttribute("filter", filter);
         Page<AssetView> results = assetService.search(filter, AssetService.pageable(page, size, sort));
         model.addAttribute("results", results);
@@ -155,22 +158,6 @@ public class AssetWebController {
         AssetView retired = assetService.retire(id, version);
         redirect.addFlashAttribute("success", "Asset " + retired.assetCode() + " retired.");
         return "redirect:/assets/" + id;
-    }
-
-    private static Long parseLong(String value) {
-        try {
-            return value == null || value.isBlank() ? null : Long.valueOf(value.strip());
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private static <E extends Enum<E>> E parseEnum(Class<E> type, String value) {
-        try {
-            return value == null || value.isBlank() ? null : Enum.valueOf(type, value.strip());
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 
     /** Current filters as a context-relative URL; templates append page=N via Thymeleaf link syntax. */
