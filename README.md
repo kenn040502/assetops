@@ -290,6 +290,7 @@ GitHub Actions run 48602877334 passed on the Phase 5 commit (`3b5d233`).
   4. Flyway reported the schema up to date and the seed skipped.
   5. The 14 assets (including the smoke-test asset) and all 5 audit events were back.
 - **Browser test:** passed in each run above. Screenshots and video were reviewed by eye.
+- **CI:** GitHub Actions run 48613915120 passed on the Phase 6 commit (`0191056`).
 
 ## Quick start (Docker)
 
