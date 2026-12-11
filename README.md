@@ -358,6 +358,15 @@ GitHub Actions run 48602877334 passed on the Phase 5 commit (`3b5d233`).
   7. After revoking its token in the web UI, the Laravel client answered 502 with an explanation at
      once, while the import token kept working.
   8. `scripts/integration-check.sh http://localhost:18080`: 28/28 checks passed.
+- **CI:** GitHub Actions run 48780819411 passed on `480a099` (the Phase 7 commit `c069997` plus a
+  `phpunit.xml` fix). All four jobs passed:
+  - Java build and tests;
+  - both client suites, on Python 3.10 and PHP 8.3;
+  - external Tomcat;
+  - Compose, with the smoke test and the integration check (28/28) against the running stack.
+
+  The first run on `c069997` failed only in the PHP suite, because `phpunit.xml` listed an empty
+  `tests/Unit` directory, which Git does not track.
 
 ## Quick start (Docker)
 
