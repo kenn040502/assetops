@@ -1,0 +1,6 @@
+asset_code,name,site_code,category,criticality,commissioned_on
+X,Code too short,NBK,PUMP,LOW,
+NBK-T-170,Storage tank,NBK,TANK,LOW,
+NBK-PT-171,Pressure transmitter,KCH,PRESSURE_SENSOR,HIGH,
+NBK-PT-171,Same code twice,NBK,PRESSURE_SENSOR,HIGH,
+NBK-G-172,Generator,NBK,GENERATOR,HIGH,2099-01-01

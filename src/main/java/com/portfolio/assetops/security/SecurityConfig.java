@@ -1,18 +1,34 @@
 package com.portfolio.assetops.security;
 
+import com.portfolio.assetops.apitoken.ApiScope;
+import com.portfolio.assetops.apitoken.ApiTokenAuthenticationFilter;
+import com.portfolio.assetops.apitoken.ApiTokenService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -21,13 +37,20 @@ import org.springframework.security.web.session.SessionInformationExpiredStrateg
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
- * One filter chain for browser pages and the JSON API.
+ * Two filter chains.
  *
+ * <p><b>API tokens</b> (Phase 7, checked first): {@code /api/**} requests that carry
+ * {@code Authorization: Bearer}. Stateless, no session, no CSRF (browsers never attach this header
+ * on their own, so it cannot be forged cross-site). Each scope opens a short list of endpoints and
+ * everything else is refused, so a token can never reach the audit log, user data or work-order
+ * actions. Where the endpoint needs a role, the token's owner must still hold it.
+ *
+ * <p><b>Browser sessions and session API calls</b>, as before:
  * <ul>
  *   <li>Session authentication with BCrypt-hashed passwords; no public registration.</li>
  *   <li>CSRF protection stays enabled for every state-changing request, including
- *       {@code /api/**}, because browser sessions can call the API. External clients will
- *       get separately scoped credentials in a later phase rather than a CSRF exemption.</li>
+ *       {@code /api/**}, because browser sessions can call the API. External clients use the
+ *       separate token chain rather than a CSRF exemption.</li>
  *   <li>API requests receive RFC 9457 problem JSON (401/403) instead of login redirects.</li>
  *   <li>URL rules are coarse guards; fine-grained and object-level rules are enforced in
  *       services with {@code @PreAuthorize} and explicit ownership checks.</li>
@@ -52,6 +75,59 @@ public class SecurityConfig {
             "frame-ancestors 'none'");
 
     @Bean
+    @Order(1)
+    SecurityFilterChain apiTokenFilterChain(HttpSecurity http, ProblemResponseWriter problems,
+                                            ApiTokenService tokens) throws Exception {
+        RequestMatcher api = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
+        RequestMatcher bearerApi = request -> api.matches(request) && ApiTokenAuthenticationFilter.hasBearer(request);
+        AuthorizationManager<RequestAuthorizationContext> managers =
+                AuthorityAuthorizationManager.hasAnyRole(MANAGER_ROLES);
+
+        // RFC 6750 error codes in WWW-Authenticate tell a client whether to fix its token or its request.
+        AuthenticationEntryPoint invalidToken = (request, response, e) -> {
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"");
+            problems.write(request, response, HttpStatus.UNAUTHORIZED,
+                    "The API token is missing, malformed, expired or revoked, or its owner is disabled.");
+        };
+        AccessDeniedHandler insufficientScope = (request, response, e) -> {
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"insufficient_scope\"");
+            problems.write(request, response, HttpStatus.FORBIDDEN,
+                    "This API token does not allow this request.");
+        };
+
+        http
+            .securityMatcher(bearerApi)
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/reports/**")
+                    .access(AuthorizationManagers.allOf(scope(ApiScope.REPORTS_READ), managers))
+                .requestMatchers(HttpMethod.GET, "/api/v1/sites", "/api/v1/assets", "/api/v1/assets/*")
+                    .access(scope(ApiScope.ASSETS_READ))
+                .requestMatchers(HttpMethod.POST, "/api/v1/assets")
+                    .access(AuthorizationManagers.allOf(scope(ApiScope.ASSETS_WRITE), managers))
+                .anyRequest().denyAll())
+            .addFilterBefore(new ApiTokenAuthenticationFilter(tokens, invalidToken), AuthorizationFilter.class)
+            .csrf(AbstractHttpConfigurer::disable)
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .securityContext(context -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
+            .requestCache(AbstractHttpConfigurer::disable)
+            .anonymous(AbstractHttpConfigurer::disable)
+            .formLogin(AbstractHttpConfigurer::disable)
+            .httpBasic(AbstractHttpConfigurer::disable)
+            .logout(AbstractHttpConfigurer::disable)
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint(invalidToken)
+                .accessDeniedHandler(insufficientScope));
+
+        return http.build();
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> scope(ApiScope scope) {
+        return AuthorityAuthorizationManager.hasAuthority(scope.authority());
+    }
+
+    @Bean
+    @Order(2)
     SecurityFilterChain securityFilterChain(HttpSecurity http, ProblemResponseWriter problems,
                                             SessionRegistry sessionRegistry) throws Exception {
         RequestMatcher api = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
@@ -62,6 +138,8 @@ public class SecurityConfig {
                 .requestMatchers("/login", "/error").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                 .requestMatchers("/admin/**", "/api/v1/audit-events/**").hasRole("ADMIN")
+                // API token management: managers (their own tokens; admins see all, enforced in the service).
+                .requestMatchers("/api-tokens", "/api-tokens/**").hasAnyRole(MANAGER_ROLES)
                 // Reports and the CSV export: managers only (specification, section 3).
                 .requestMatchers("/reports/**", "/api/v1/reports/**").hasAnyRole(MANAGER_ROLES)
                 // Asset register: anyone signed in may read; only managers may open forms or write.

@@ -39,7 +39,8 @@ public class ProblemResponseWriter implements AuthenticationEntryPoint, AccessDe
         write(request, response, HttpStatus.FORBIDDEN, "You do not have permission to perform this action.");
     }
 
-    private void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail)
+    /** Writes a problem response with the given status and detail (also used by the API token chain). */
+    public void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail)
             throws IOException {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setInstance(URI.create(request.getRequestURI()));

@@ -29,7 +29,7 @@ a WAR to Apache Tomcat 10.1.
 | 4 | Maintenance plans and inspections | **Done** — gate verified (see below) |
 | 5 | Dashboard, reports and audit | **Done** — gate verified (see below) |
 | 6 | Testing, deployment (external Tomcat) and documentation | **Done** — gate verified (see below) |
-| 7 | Optional PHP / Python integrations | Not started (optional) |
+| 7 | Optional PHP / Python integrations | **Done**: gate verified (see below) |
 
 ### Phase 1 checklist
 - [x] Maven project with pinned wrapper (Maven 3.9.16), Spring Boot 3.5.16, Java 21, WAR packaging
@@ -292,6 +292,73 @@ GitHub Actions run 48602877334 passed on the Phase 5 commit (`3b5d233`).
 - **Browser test:** passed in each run above. Screenshots and video were reviewed by eye.
 - **CI:** GitHub Actions run 48613915120 passed on the Phase 6 commit (`0191056`).
 
+### Phase 7 checklist
+- [x] Scoped, revocable **personal API tokens**: managers create them under "API tokens" with the
+      scopes `reports:read`, `assets:read` and `assets:write`, and an expiry of 365 days at most.
+      - Shown once; stored only as a SHA-256 digest.
+      - Owners revoke their own tokens; admins can revoke any.
+      - Every token is audited.
+- [x] Separate stateless filter chain for `Authorization: Bearer` requests (ADR-36 to 38):
+      - each scope opens only its endpoints, and every other endpoint refuses tokens;
+      - the owner's current role and account status apply on every request;
+      - an invalid token is never rescued by a session cookie;
+      - RFC 6750 `invalid_token` / `insufficient_scope` errors;
+      - writes are audited as the owner, with `"via": "API token #n"`.
+- [x] `GET /api/v1/sites` for clients that need to map site codes to ids
+- [x] **Python import client** (`integrations/python-import`, standard library only):
+      - modes: offline check, dry run, commit;
+      - whole-file validation in one pass, mirroring the server rules (a test keeps them in sync with
+        the Java source);
+      - each row independent, and reruns are safe;
+      - bounded retries; a lost response is reported honestly;
+      - a per-row result CSV; exit codes 0/1/2.
+- [x] **PHP reporting client** (`integrations/php-reporting`, Laravel 13):
+      - read-only: GET routes only and a read-only token, no database of its own;
+      - dashboard figures and the work order CSV;
+      - every API failure mapped to a clear message and status;
+      - optional basic auth.
+- [x] `scripts/integration-check.sh`: tokens through the web UI, then both clients against a running stack
+- [x] CI: both client test suites on their minimum versions (Python 3.10, PHP 8.3), and the integration
+      check against the Compose stack
+- [x] 212 automated tests in the Java suite pass (78 unit, 134 integration; the opt-in demo recorder is
+      skipped), plus 15 Python and 12 PHP tests
+
+**Phase 7 gate evidence (2026-12-11):**
+- **Tests:** `./mvnw clean verify` → BUILD SUCCESS, 78 unit and 135 integration tests (1 skipped, the opt-in
+  demo recorder), 0 failures, 4 min 06 s.
+  - Coverage: 93.0 % of lines, 77.1 % of branches, 91.7 % of instructions. The new `apitoken` package
+    has 95.7 % line coverage.
+  - Python client: `python -m unittest` → 15 tests OK (Python 3.10).
+  - PHP client: `php artisan test` → 12 tests, 47 assertions, passed (PHP 8.5; the lock file is resolved for
+    PHP 8.3, the declared minimum).
+- **Rules checked by `ApiTokenIT` (13 tests):**
+  - the token is shown once and only its digest is stored;
+  - each scope's endpoints are allowed and everything else is refused, including the audit log and
+    PATCH;
+  - writes need no CSRF token, and are audited with owner and token;
+  - demoted, disabled, expired, revoked, malformed and altered tokens are rejected;
+  - an invalid token is not rescued by a valid session;
+  - supervisors see and revoke only their own tokens; admins see and revoke all;
+  - at most 10 active tokens per user.
+- **Upgrade:** I started the Phase 6 commit with Compose, then the Phase 7 tree on the **same** volume.
+  Flyway applied only V6, and the demo seed was skipped.
+- **Live run** against that stack (port 18080):
+  1. A supervisor signed in through the real login and created two tokens on the real CSRF-protected
+     page. The page was sent `no-store`, and the database held 64-character digests only.
+  2. Python offline check of `invalid-assets.csv`: 4 rows rejected, exit 1. The dry run additionally
+     found the unknown site.
+  3. `sample-assets.csv`: dry run, then commit → 3 created and 1 already present, exit 0. The rerun
+     skipped all 4.
+  4. The audit trail shows `ASSET_CREATED` by the supervisor, `"via":"API token #1"`.
+  5. A wrong token gave exit 2 (401), an unreachable server exit 2 (timeout), and the read-only token
+     `--commit` exit 2 (403). The asset was not created.
+  6. Laravel client: every figure matched `GET /api/v1/reports/summary` called directly. The site and
+     date filters worked, the CSV downloaded as an attachment, a bad filter gave 422 and POST gave 405.
+     The token appeared in no page.
+  7. After revoking its token in the web UI, the Laravel client answered 502 with an explanation at
+     once, while the import token kept working.
+  8. `scripts/integration-check.sh http://localhost:18080`: 28/28 checks passed.
+
 ## Quick start (Docker)
 
 Requirements: Docker with Compose v2.
@@ -368,12 +435,29 @@ driver in Tomcat's `lib`), follow [docs/deployment.md](docs/deployment.md#extern
 
 ## API
 
-Base path `/api/v1`, JSON, session authentication with CSRF for browser clients. Errors use
-RFC 9457 `application/problem+json`. Interactive documentation (signed in): `/swagger-ui.html`.
+Base path `/api/v1`, JSON. Errors use RFC 9457 `application/problem+json`. Interactive documentation
+(signed in): `/swagger-ui.html`. There are two ways to authenticate:
+
+- **Browser session:** sign in first. Mutating requests carry the CSRF token in `X-CSRF-TOKEN`.
+- **API token** for scripts and other applications: an admin or supervisor creates one under
+  **API tokens** and sends it as `Authorization: Bearer aop_…`. No CSRF token is needed. A token acts
+  as its owner but only within its scopes, and every endpoint not listed below refuses tokens.
+
+| Scope | Endpoints |
+|---|---|
+| any token | `GET /api/v1/me` |
+| `reports:read` | `GET /api/v1/reports/summary`, `GET /api/v1/reports/work-orders.csv` (owner must be admin or supervisor) |
+| `assets:read` | `GET /api/v1/sites`, `GET /api/v1/assets`, `GET /api/v1/assets/{id}` |
+| `assets:write` | `POST /api/v1/assets` (owner must be admin or supervisor) |
+
+The clients in [integrations/](integrations/) use these tokens: a
+[Python CSV import tool](integrations/python-import/README.md) and a
+[Laravel reporting client](integrations/php-reporting/README.md).
 
 | Method | Endpoint | Who | Notes |
 |---|---|---|---|
 | GET | `/api/v1/me` | any signed-in user | caller identity |
+| GET | `/api/v1/sites` | any signed-in user | all sites (`id`, `code`, `name`) |
 | GET | `/api/v1/assets` | any signed-in user | `q`, `siteId`, `category`, `criticality`, `status`, `page`, `size` (≤ 100), `sort` (`assetCode`, `name`, `status`, `commissionedOn`, `updatedAt` + `,asc`/`,desc`) |
 | POST | `/api/v1/assets` | admin, supervisor | 201 + `Location`; 409 on duplicate code |
 | GET | `/api/v1/assets/{id}` | any signed-in user | 404 if missing |
@@ -429,5 +513,11 @@ PATCH /api/v1/assets/15
   see [docs/deployment.md](docs/deployment.md#production-limitations).
 - The browser test covers the main workflow only; the other pages are covered by MockMvc integration tests
   and the HTTP smoke test. The demo recording is automated and captioned, with no voice-over.
-- Not built: the optional PHP/Laravel and Python integrations (Phase 7). MSSQL and MongoDB are not used
-  (see [architecture.md](docs/architecture.md#technologies-deliberately-not-used)).
+- API tokens have no rate limiting and no IP allow-list. Failed token attempts are not audited, because
+  they could flood the log; a gateway or WAF would add these in production.
+- API tokens cannot be renewed: create a new token and revoke the old one.
+- The PHP reporting client has no login of its own; it relies on optional basic auth and its network
+  placement.
+- The Python import only creates assets. Updates and retirement stay deliberate browser actions.
+- MSSQL and MongoDB are not used (see
+  [architecture.md](docs/architecture.md#technologies-deliberately-not-used)).

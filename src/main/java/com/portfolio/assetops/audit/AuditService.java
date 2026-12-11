@@ -2,6 +2,7 @@ package com.portfolio.assetops.audit;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.portfolio.assetops.apitoken.ApiTokenAuthentication;
 import com.portfolio.assetops.audit.AuditAction.EntityType;
 import com.portfolio.assetops.common.BusinessCalendar;
 import com.portfolio.assetops.common.PageRequests;
@@ -58,7 +59,21 @@ public class AuditService {
     /** Records a change made by the current user (or the scheduler) inside the change's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(AuditAction action, Long entityId, Map<String, ?> details) {
-        write(currentActorId(), action, entityId, details);
+        write(currentActorId(), action, entityId, withChannel(details));
+    }
+
+    /**
+     * A change made through an API token is attributed to the token's owner, with the token's id
+     * added as {@code "via"} so it can be told apart from the same user's browser activity.
+     */
+    private static Map<String, ?> withChannel(Map<String, ?> details) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (!(auth instanceof ApiTokenAuthentication token)) {
+            return details;
+        }
+        Map<String, Object> copy = new LinkedHashMap<>(details == null ? Map.of() : details);
+        copy.put("via", "API token #" + token.getTokenId());
+        return copy;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Token created')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('api-tokens')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <h1>Token created</h1>
+        </header>
+        <section class="card narrow">
+            <p class="alert alert-warning" role="alert">Copy this token now. It is not stored and cannot be shown again.</p>
+            <dl class="details">
+                <dt>Name</dt>
+                <dd th:text="${created.token.name}">name</dd>
+                <dt>Scopes</dt>
+                <dd><span class="mono" th:each="s, it : ${created.token.scopes}" th:text="${s.value()} + (${it.last} ? '' : ' ')">scope</span></dd>
+                <dt>Expires</dt>
+                <dd th:text="${#temporals.format(@businessCalendar.toBusinessTime(created.token.expiresAt), 'd MMM yyyy HH:mm')}">date</dd>
+            </dl>
+            <div class="form">
+                <div class="field">
+                    <label for="token">Token</label>
+                    <input id="token" type="text" class="mono" readonly th:value="${created.secret}" autocomplete="off"
+                           spellcheck="false">
+                    <p class="hint">Send it as <span class="mono">Authorization: Bearer &lt;token&gt;</span>. Keep it in an
+                        environment variable or secret store, never in source code.</p>
+                </div>
+            </div>
+            <p><a class="btn btn-primary" th:href="@{/api-tokens}">Done</a></p>
+        </section>
+    </main>
+</div>
+</body>
+</html>

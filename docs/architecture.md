@@ -9,6 +9,8 @@ implementation phase. The full product specification is in [specification.md](sp
 flowchart LR
   U[Browser] --> W[Spring MVC + Thymeleaf]
   C[API clients] --> A[REST API /api/v1]
+  P[PHP reporting client] -- bearer token --> A
+  Y[Python import client] -- bearer token --> A
   W --> S[Domain services]
   A --> S
   S --> R[Spring Data JPA repositories]
@@ -25,8 +27,13 @@ One deployable WAR, organised by business domain rather than by technical layer:
 | `user` | Accounts, roles, admin user management, `/api/v1/me` |
 | `common` | Shared base entity, exceptions, business calendar, exception-to-response mapping |
 | `asset` | Sites and the asset register: entities, search specification, service, web + REST controllers, demo data |
-| `reporting` | Dashboard (metrics arrive in Phase 5) |
-| `maintenance`, `workorder`, `inspection`, `audit` | Added in later phases |
+| `reporting` | Dashboard metrics, work order report and CSV export |
+| `maintenance`, `workorder`, `inspection` | Preventive plans, the work-order lifecycle, inspections |
+| `audit` | Append-only audit trail and its admin page |
+| `apitoken` | Personal API tokens: issue, revoke, authenticate (Phase 7) |
+
+The optional clients in `integrations/` are separate programs. They reach AssetOps only through
+the REST API, never through its database.
 
 Each domain package contains its own controller(s), service, repository, entity and DTOs.
 Controllers stay thin; **services own business rules and transaction boundaries**; repositories
@@ -56,8 +63,8 @@ differs between H2 and MySQL. Unit tests (`*Test`, Surefire) need no Docker; int
 The primary client is a server-rendered browser UI, so a server-side session with an
 `HttpOnly`, `SameSite=Lax` cookie is the simplest secure option. CSRF protection is **not**
 disabled for `/api/**`, because a logged-in browser can call the API too. Non-browser clients
-(optional Phase 7) will receive separately scoped, revocable credentials rather than a global
-CSRF exemption or shared admin passwords.
+use separately scoped, revocable API tokens (ADR-36) rather than a global CSRF exemption or shared
+admin passwords.
 
 ### ADR-05 Authorization in depth
 URL rules in `SecurityConfig` are a coarse first guard (e.g. `/admin/**` requires ADMIN).
@@ -330,6 +337,72 @@ It runs against the README's Docker Compose quick start and the official Tomcat 
 was run against a standalone Tomcat on Windows. A deployment is called verified only when this script
 passes against it, not because the WAR builds. It was itself checked by running it with a wrong
 password: 28 checks failed and the exit code was non-zero.
+
+### ADR-36 Personal API tokens for external clients (Phase 7)
+External clients authenticate with a bearer token that a manager creates under **API tokens**.
+- **Owner:** a token acts for the user who created it, and the audit trail records that user, with
+  `"via": "API token #n"` added to the event's details.
+- **Scopes:** `reports:read`, `assets:read` and `assets:write`. Each opens a short list of endpoints.
+  `GET /api/v1/me` accepts any token; every other path refuses all tokens, so no token can read the
+  audit log, manage users or move work orders.
+- **Effective access is the intersection** of the token's scopes and the owner's *current* role. The
+  owner is loaded from the database on every request, so demoting or disabling the account takes
+  effect on the next call, as it does for sessions (ADR-06). The service-layer `@PreAuthorize` checks
+  still apply, because the principal is the owner.
+- **Creation:** only admins and supervisors can create tokens. A token must expire within 365 days,
+  and a user can hold at most 10 active tokens.
+- **Revocation:** the owner can revoke a token, and an admin can revoke anyone's. Other users' tokens
+  are invisible to supervisors (404, as in ADR-19).
+
+Alternatives rejected:
+- *Basic auth with the user's password:* it hands the full account to a script and cannot be scoped
+  or revoked separately.
+- *OAuth 2 client credentials with an authorization server:* correct for an organisation with an
+  identity provider, but a second server would be out of proportion for two internal clients. The
+  scope names follow the OAuth convention (`SCOPE_…` authorities), so moving to an authorization
+  server later would mainly replace the token lookup.
+
+### ADR-37 Tokens are stored as SHA-256 digests and shown once (Phase 7)
+- **Format:** a token is `aop_` followed by 32 random bytes (base64url). The prefix makes a leaked
+  token easy to spot with secret scanners.
+- **Storage:** the database keeps only the SHA-256 digest and the last four characters. BCrypt is
+  right for passwords because people choose guessable ones. A 256-bit random token cannot be guessed,
+  and a fast digest lets the server look a token up by its hash on every request.
+- **Display:** the token is rendered once, in the response to the create request, with
+  `Cache-Control: no-store`. It is not put in the session for a redirect.
+- **Input checks:** a malformed token is rejected before any database query.
+- **Usage tracking:** the last-used time is written at most once a minute, by an update that leaves
+  the row's version alone, so it never conflicts with a revocation.
+
+### ADR-38 A separate stateless filter chain for bearer requests (Phase 7)
+A request goes to the token chain only if it is on `/api/**` and carries `Authorization: Bearer`.
+- **State:** the chain creates no session, and CSRF is off there. A browser never attaches this
+  header by itself, so a forged cross-site request cannot carry a token.
+- **No fallback:** a request that presents a token is judged on that token alone. If the token is
+  invalid, the answer is 401, even when a valid session cookie came with it.
+- **Errors:** responses use RFC 6750 codes in `WWW-Authenticate`. `invalid_token` comes with 401 and
+  `insufficient_scope` with 403, so a client can tell whether to fix its token or its request.
+- **Browser pages:** bearer headers on them are ignored. A token never opens the web UI.
+
+The session chain is unchanged, so browser API calls still need CSRF tokens.
+
+### ADR-39 Integration clients: read-only PHP, validating Python (Phase 7)
+- **PHP reporting client:** a Laravel application with only GET routes, holding a token with
+  `reports:read` and `assets:read`. It cannot change data, because the token cannot.
+  - Retries cover connection failures and 502/503/504 only. Each API failure becomes a plain message
+    with a matching status: 502 for a refused token or scope, 503 for an unavailable API, 422 for a
+    rejected filter.
+  - It has no login of its own. Optional basic auth protects it whenever anyone but the operator can
+    reach it.
+- **Python import client:** standard library only. It validates the whole file first, so every
+  problem is reported in one pass.
+  - **Dry run (default):** asks the server which sites exist and which codes are taken.
+  - **Commit:** creates rows one by one. A rejected row does not stop the others. Rerunning is safe,
+    because existing codes are skipped and a 409 means "already there".
+  - **Lost responses:** a create is retried after a connection failure. If the retry then gets 409,
+    the report says so instead of claiming success.
+  - **Exit codes:** 0 all fine, 1 rows rejected, 2 aborted.
+  - **Drift check:** a test compares its enumerations and code pattern with the Java source.
 
 ## Technologies deliberately not used
 MongoDB, MSSQL, AngularJS, Vue and Node are not included; they would add surface area without

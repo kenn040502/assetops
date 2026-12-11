@@ -52,6 +52,32 @@ jobs:
             target/site/jacoco/
           retention-days: 14
 
+  clients:
+    name: Integration clients (Python import, PHP reporting)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # Oldest supported versions, so the clients do not silently depend on newer language features.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Python import client tests (standard library only)
+        working-directory: integrations/python-import
+        run: python -m unittest discover -s tests -v
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+          coverage: none
+      - name: PHP reporting client tests
+        working-directory: integrations/php-reporting
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
   tomcat:
     name: External Tomcat 10.1 deployment
     runs-on: ubuntu-24.04
@@ -87,6 +113,16 @@ jobs:
           cp .env.example .env
           docker compose up -d --build --wait
           DEMO_USER_PASSWORD=change-me-demo-password scripts/smoke-test.sh http://localhost:8080
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+          coverage: none
+      # Tokens issued through the web UI, then both clients against the running stack.
+      - name: Integration clients against the running stack
+        run: |
+          (cd integrations/php-reporting && composer install --no-interaction --no-progress --prefer-dist)
+          DEMO_USER_PASSWORD=change-me-demo-password scripts/integration-check.sh http://localhost:8080
       - name: Compose logs
         if: failure()
         run: docker compose logs --tail=200

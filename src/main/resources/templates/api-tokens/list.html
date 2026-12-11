@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('API tokens')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar('api-tokens')}"></aside>
+    <main id="main" class="content">
+        <header class="page-header">
+            <div>
+                <h1>API tokens</h1>
+                <p class="muted">Tokens let external clients, such as the PHP reporting client or the Python import
+                    tool, call the API as you. A token can do only what its scopes allow <em>and</em> what your role
+                    allows, and stops working if your account is disabled.</p>
+            </div>
+        </header>
+        <div th:replace="~{fragments/layout :: flash}"></div>
+
+        <section class="card narrow" aria-labelledby="new-token">
+            <h2 id="new-token">New token</h2>
+            <form th:action="@{/api-tokens}" th:object="${form}" method="post" class="form" novalidate>
+                <p class="alert alert-error" role="alert" th:if="${#fields.hasErrors('*')}">Please correct the highlighted fields.</p>
+                <div class="field">
+                    <label for="name">Name</label>
+                    <input id="name" type="text" th:field="*{name}" maxlength="80" required autocomplete="off"
+                           th:attr="aria-invalid=${#fields.hasErrors('name')}">
+                    <p class="hint">What will use it, e.g. &ldquo;Monthly PHP report&rdquo;.</p>
+                    <p class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">error</p>
+                </div>
+                <fieldset class="field">
+                    <legend>Scopes</legend>
+                    <div class="field-check" th:each="s : ${allScopes}">
+                        <input type="checkbox" th:field="*{scopes}" th:value="${s}">
+                        <label th:for="${#ids.prev('scopes')}"><span class="mono" th:text="${s.value()}">scope</span></label>
+                        <p class="hint" th:text="${s.description()}">description</p>
+                    </div>
+                    <p class="field-error" th:if="${#fields.hasErrors('scopes')}" th:errors="*{scopes}">error</p>
+                </fieldset>
+                <div class="field">
+                    <label for="expiresInDays">Expires after</label>
+                    <select id="expiresInDays" th:field="*{expiresInDays}">
+                        <option th:each="d : ${expiryChoices}" th:value="${d}" th:text="${d} + ' days'">90 days</option>
+                    </select>
+                    <p class="field-error" th:if="${#fields.hasErrors('expiresInDays')}" th:errors="*{expiresInDays}">error</p>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Create token</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="card" aria-labelledby="existing-tokens">
+            <h2 id="existing-tokens">Tokens</h2>
+            <p class="empty" th:if="${#lists.isEmpty(tokens)}">No tokens yet.</p>
+            <table class="table" th:unless="${#lists.isEmpty(tokens)}">
+                <caption class="visually-hidden">API tokens</caption>
+                <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col" sec:authorize="hasRole('ADMIN')">Owner</th>
+                    <th scope="col">Scopes</th>
+                    <th scope="col">Ends in</th>
+                    <th scope="col">Expires</th>
+                    <th scope="col">Last used</th>
+                    <th scope="col">Status</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="t : ${tokens}">
+                    <td th:text="${t.name}">name</td>
+                    <td sec:authorize="hasRole('ADMIN')" th:text="${t.ownerName}">owner</td>
+                    <td><span class="mono small" th:each="s, it : ${t.scopes}" th:text="${s.value()} + (${it.last} ? '' : ' ')">scope</span></td>
+                    <td class="mono" th:text="'&hellip;' + ${t.hint}">…abcd</td>
+                    <td th:text="${#temporals.format(@businessCalendar.toBusinessTime(t.expiresAt), 'd MMM yyyy')}">date</td>
+                    <td th:text="${t.lastUsedAt == null ? 'Never' : #temporals.format(@businessCalendar.toBusinessTime(t.lastUsedAt), 'd MMM yyyy HH:mm')}">never</td>
+                    <td>
+                        <span th:if="${t.status.name() == 'ACTIVE'}" class="badge badge-green">Active</span>
+                        <span th:if="${t.status.name() == 'EXPIRED'}" class="badge badge-grey">Expired</span>
+                        <span th:if="${t.status.name() == 'REVOKED'}" class="badge badge-red"
+                              th:title="${t.revokedByName == null ? null : 'Revoked by ' + t.revokedByName}">Revoked</span>
+                    </td>
+                    <td class="actions">
+                        <form th:if="${t.active()}" th:action="@{/api-tokens/{id}/revoke(id=${t.id})}" method="post">
+                            <button type="submit" class="btn btn-ghost btn-small"
+                                    th:attr="aria-label='Revoke token ' + ${t.name}">Revoke</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </section>
+    </main>
+</div>
+</body>
+</html>

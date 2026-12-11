@@ -1,0 +1,5 @@
+asset_code,name,site_code,category,criticality,commissioned_on
+RSP-P-150,Booster pump C,RSP,PUMP,HIGH,2023-04-17
+RSP-V-151,Discharge isolation valve,RSP,VALVE,MEDIUM,2023-04-17
+EFC-M-160,Cooling fan motor,EFC,MOTOR,LOW,
+NBK-P-101,Feed water centrifugal pump A,NBK,PUMP,CRITICAL,2016-03-14
