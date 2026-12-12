@@ -399,6 +399,12 @@ enhancement of server-rendered pages (ADR-40).
   91.9 % of instructions; `ReportService` 100 % of lines.
 - **Browser:** `WorkOrderWorkflowE2EIT` opened the dashboard in headless Chromium. It found the chart
   with both lines and its text summary, the table folded away and reopening on click, and no console errors.
+- **Clean checkout:** I exported the commit with `git archive` and started it with Compose as a separate
+  project on port 18080. The smoke test passed every check. The served `d3-7.9.0.min.js` hashed to the
+  page's `integrity` value. `GET /api/v1/reports/trend` returned 30 days, with totals (6 created,
+  2 completed) equal to the summary's.
+- **CI:** GitHub Actions run 48972235387 passed on `e6be7b9`. All four jobs passed: Java build and tests,
+  both client suites, external Tomcat, and Compose.
 
 ## Quick start (Docker)
 
