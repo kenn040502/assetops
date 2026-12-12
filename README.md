@@ -31,6 +31,7 @@ a WAR to Apache Tomcat 10.1.
 | 6 | Testing, deployment (external Tomcat) and documentation | **Done** — gate verified (see below) |
 | 7 | Optional PHP / Python integrations | **Done**: gate verified (see below) |
 | 8 | Dashboard trend chart (D3.js, progressive enhancement) | **Done**: gate verified (see below) |
+| 9 | PDF report export (JasperReports) | In progress |
 
 ### Phase 1 checklist
 - [x] Maven project with pinned wrapper (Maven 3.9.16), Spring Boot 3.5.16, Java 21, WAR packaging
@@ -406,6 +407,41 @@ enhancement of server-rendered pages (ADR-40).
 - **CI:** GitHub Actions run 48972235387 passed on `e6be7b9`. All four jobs passed: Java build and tests,
   both client suites, external Tomcat, and Compose.
 
+### Phase 9 checklist
+Added to show JasperReports alongside the CSV export (ADR-41).
+- [x] **PDF export of the work order report** (`GET /api/v1/reports/work-orders.pdf` and a "Download PDF"
+      button on the report page): A4 landscape, a filter summary and generation time in the business time
+      zone, the column header on every page, "Page X of Y" and a total
+- [x] The same `ReportService` query, filters and authorization as the preview and the CSV; open to
+      `reports:read` tokens
+- [x] The `.jrxml` template is compiled at build time with the JDK compiler
+      (`src/build/java/CompileReportTemplates.java`), so the WAR ships no Java compiler. A template error
+      fails the build; a missing template stops startup
+- [x] DejaVu fonts embedded through the `jasperreports-fonts` extension, so output does not depend on
+      fonts installed on the host
+- [x] Limited to 2,000 rows per PDF. A larger filter gets a 400 problem response (also when the client
+      asks for `application/pdf`), and the report page hides the button and explains why
+- [x] Tests:
+      - unit tests read the generated PDFs back with OpenPDF: content, filter summary, embedded fonts,
+        the header and page numbers on every page, an empty report, literal text, and the limit;
+      - integration tests on MySQL: filters, roles, validation, the 2,001-row refusal, and the report
+        page link;
+      - the smoke test downloads a PDF from every deployment
+- [x] Clean-ups from the IDE problem list:
+      - `spring-boot-configuration-processor` gives metadata for the `assetops.*` settings;
+      - bracketed YAML map keys, checked to bind exactly as before;
+      - `commons-logging` excluded, because spring-jcl provides it;
+      - the Testcontainers resource-leak warning is documented and suppressed
+- [x] 226 automated tests in the Java suite pass (85 unit, 141 integration; the opt-in demo recorder is
+      skipped)
+
+**Phase 9 gate evidence (2026-12-12):**
+- **Tests:** `./mvnw clean verify` → BUILD SUCCESS, 85 unit and 141 integration tests (1 skipped, the
+  opt-in demo recorder), 0 failures, 2 min 48 s. Coverage: 93.0 % of lines, 77.9 % of branches,
+  91.9 % of instructions; `WorkOrderPdfExport` 89.1 % of lines.
+- **Package:** the WAR contains `WEB-INF/classes/reports/work-orders.jasper`. It contains no `.jrxml`, no
+  `ecj` and no `commons-logging`.
+
 ## Quick start (Docker)
 
 Requirements: Docker with Compose v2.
@@ -442,6 +478,10 @@ with `npx playwright install-deps chromium`.
 
 Results: `target/surefire-reports`, `target/failsafe-reports`, coverage in `target/site/jacoco/index.html`,
 browser-test video and screenshots in `target/e2e/`. To record the captioned demo, see [docs/demo.md](docs/demo.md).
+
+Report templates (`src/main/jasperreports/*.jrxml`) are compiled by Maven in `process-classes`. When you
+start the application from an IDE, run `./mvnw process-classes` once first, and again after changing a
+template; the application refuses to start without `reports/work-orders.jasper` (ADR-41).
 
 ### Setup from a clean checkout
 1. Install Git, Docker (with Compose v2) and, for building and testing, JDK 21.
@@ -493,7 +533,7 @@ Base path `/api/v1`, JSON. Errors use RFC 9457 `application/problem+json`. Inter
 | Scope | Endpoints |
 |---|---|
 | any token | `GET /api/v1/me` |
-| `reports:read` | `GET /api/v1/reports/summary`, `GET /api/v1/reports/trend`, `GET /api/v1/reports/work-orders.csv` (owner must be admin or supervisor) |
+| `reports:read` | `GET /api/v1/reports/summary`, `GET /api/v1/reports/trend`, `GET /api/v1/reports/work-orders.csv`, `GET /api/v1/reports/work-orders.pdf` (owner must be admin or supervisor) |
 | `assets:read` | `GET /api/v1/sites`, `GET /api/v1/assets`, `GET /api/v1/assets/{id}` |
 | `assets:write` | `POST /api/v1/assets` (owner must be admin or supervisor) |
 
@@ -529,6 +569,7 @@ The clients in [integrations/](integrations/) use these tokens: a
 | POST | `/api/v1/inspections/{id}/corrective-order` | admin, supervisor | `{"dueDate":"…","priority":"HIGH","assigneeId":3,"version":0}` → 201 work order; 409 if not FAIL or already corrected |
 | GET | `/api/v1/reports/summary` | admin, supervisor | dashboard figures; `siteId`, `from`, `to` (business dates, default last 30 days) |
 | GET | `/api/v1/reports/trend` | admin, supervisor | orders created and completed per business date (zero-filled); same parameters as the summary, at most 366 days |
+| GET | `/api/v1/reports/work-orders.pdf` | admin, supervisor | the same filters as the CSV, as a printable A4 PDF (JasperReports); at most 2,000 rows, otherwise 400 |
 | GET | `/api/v1/reports/work-orders.csv` | admin, supervisor | `status`, `siteId`, `from`, `to`, `dateField` (`DUE` default, `CREATED`, `COMPLETED`); CSV attachment, ≤ 50,000 rows |
 | GET | `/api/v1/audit-events` | admin | `action`, `entityType`, `entityId`, `actorId`, `from`, `to`, `page`, `size`; newest first; read-only |
 
@@ -551,7 +592,8 @@ PATCH /api/v1/assets/15
 - Dashboard figures are computed on each request (indexed SQL counts, no cache); fine at this scale.
 - The audit log has no retention or archiving policy yet, and no tamper evidence beyond the application
   offering no edit path (a database administrator can still change rows).
-- CSV export is capped at 50,000 rows per file; larger extracts need narrower filters.
+- CSV export is capped at 50,000 rows per file; larger extracts need narrower filters. A PDF holds at most
+  2,000 rows, because it is built in memory.
 - Retiring an asset does not deactivate its plans automatically; such plans simply stop generating (409 on manual generate).
 - Work orders have no attachments or parts/labour tracking; the history is shown in full on the detail page.
 - Asset text search uses `LIKE '%…%'`, which cannot use an index: fine for thousands of assets, but a

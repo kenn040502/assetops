@@ -16,9 +16,8 @@ spring:
     hibernate:
       ddl-auto: validate          # Flyway owns the schema; Hibernate only checks it matches.
     properties:
-      hibernate:
-        jdbc:
-          time_zone: UTC          # Instants are written and read as UTC.
+      # Brackets keep the key exactly as written (map keys are otherwise normalised).
+      "[hibernate.jdbc.time_zone]": UTC   # Instants are written and read as UTC.
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -84,4 +83,4 @@ assetops:
 logging:
   level:
     root: INFO
-    org.hibernate.SQL: WARN
+    "[org.hibernate.SQL]": WARN

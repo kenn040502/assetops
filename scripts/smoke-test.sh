@@ -87,6 +87,10 @@ check "supervisor GET /api/v1/reports/summary" 200 "$(code -b "$WORK/supervisor"
 ctype="$(curl -s -b "$WORK/supervisor" -o "$WORK/export.csv" -w '%{content_type}' "$BASE/api/v1/reports/work-orders.csv")"
 case "$ctype" in text/csv*) pass "CSV export content type";; *) fail "CSV export content type '$ctype'";; esac
 check "CSV starts with UTF-8 BOM" "efbbbf" "$(head -c 3 "$WORK/export.csv" | od -An -tx1 | tr -d ' \n')"
+# JasperReports with embedded fonts: proves PDF rendering works on this server or container image.
+ctype="$(curl -s -b "$WORK/supervisor" -o "$WORK/export.pdf" -w '%{content_type}' "$BASE/api/v1/reports/work-orders.pdf")"
+check "PDF export content type" "application/pdf" "$ctype"
+check "PDF export is a PDF document" "%PDF-" "$(head -c 5 "$WORK/export.pdf")"
 check "unknown page -> 404" 404 "$(curl -s -b "$WORK/supervisor" -o "$WORK/404.html" -w '%{http_code}' "$BASE/no-such-page")"
 if grep -qiE 'exception|at [a-z]+\.[a-z]+\.' "$WORK/404.html"; then fail "error page leaks internals"; else pass "error page shows no internals"; fi
 

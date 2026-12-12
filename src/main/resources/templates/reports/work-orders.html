@@ -10,7 +10,10 @@
                 <h1>Work order report</h1>
                 <p class="muted" th:text="${total} + ' matching work order(s)'">0</p>
             </div>
-            <a class="btn btn-primary" th:href="@{${csvLink}}" download>Download CSV</a>
+            <div class="header-actions">
+                <a class="btn btn-primary" th:href="@{${csvLink}}" download>Download CSV</a>
+                <a class="btn btn-ghost" th:if="${total <= maxPdf}" th:href="@{${pdfLink}}" download>Download PDF</a>
+            </div>
         </header>
         <p class="alert alert-error" role="alert" th:if="${failure}" th:text="${failure}">error</p>
 
@@ -87,6 +90,8 @@
                     </tbody>
                 </table>
             </th:block>
+            <p class="hint" th:if="${total > maxPdf}"
+               th:text="'The PDF holds up to ' + ${maxPdf} + ' work orders: narrow the filters to download one, or use the CSV.'">PDF limit</p>
             <p class="hint">The CSV opens safely in spreadsheet software: text that starts like a formula
                 (<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>) is exported as plain text.</p>
         </section>

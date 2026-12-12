@@ -18,6 +18,7 @@ public class TestcontainersConfiguration {
 
     @Bean
     @ServiceConnection
+    @SuppressWarnings("resource") // a container bean is stopped by Spring when the context closes
     MySQLContainer<?> mysqlContainer() {
         return new MySQLContainer<>(DockerImageName.parse(MYSQL_IMAGE))
                 .withUrlParam("connectionTimeZone", "UTC")

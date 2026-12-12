@@ -140,6 +140,9 @@ class ApiTokenIT extends IntegrationTestSupport {
         mvc.perform(bearer(get("/api/v1/reports/trend"), token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.days.length()").value(30));
+        mvc.perform(bearer(get("/api/v1/reports/work-orders.pdf"), token))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"));
         mvc.perform(bearer(get("/api/v1/reports/work-orders.csv"), token))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/csv"));

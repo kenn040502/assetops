@@ -50,15 +50,17 @@ public class ReportWebController {
         model.addAttribute("filter", filter);
         model.addAttribute("previewRows", PREVIEW_ROWS);
         model.addAttribute("maxExport", ReportService.MAX_EXPORT_ROWS);
-        model.addAttribute("csvLink", csvLink(filter));
+        model.addAttribute("csvLink", exportLink("/api/v1/reports/work-orders.csv", filter));
+        model.addAttribute("pdfLink", exportLink("/api/v1/reports/work-orders.pdf", filter));
+        model.addAttribute("maxPdf", WorkOrderPdfExport.MAX_ROWS);
         model.addAttribute("statuses", WorkOrderStatus.values());
         model.addAttribute("dateFields", DateField.values());
         model.addAttribute("sites", sites.listAll());
         return "reports/work-orders";
     }
 
-    static String csvLink(ReportFilter f) {
-        UriComponentsBuilder b = UriComponentsBuilder.fromPath("/api/v1/reports/work-orders.csv");
+    static String exportLink(String path, ReportFilter f) {
+        UriComponentsBuilder b = UriComponentsBuilder.fromPath(path);
         if (f.status() != null) {
             b.queryParam("status", f.status());
         }

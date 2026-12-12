@@ -27,7 +27,7 @@ One deployable WAR, organised by business domain rather than by technical layer:
 | `user` | Accounts, roles, admin user management, `/api/v1/me` |
 | `common` | Shared base entity, exceptions, business calendar, exception-to-response mapping |
 | `asset` | Sites and the asset register: entities, search specification, service, web + REST controllers, demo data |
-| `reporting` | Dashboard metrics and daily trend (D3 chart, Phase 8), work order report and CSV export |
+| `reporting` | Dashboard metrics and daily trend (D3 chart, Phase 8), work order report with CSV and PDF (JasperReports, Phase 9) export |
 | `maintenance`, `workorder`, `inspection` | Preventive plans, the work-order lifecycle, inspections |
 | `audit` | Append-only audit trail and its admin page |
 | `apitoken` | Personal API tokens: issue, revoke, authenticate (Phase 7) |
@@ -425,6 +425,34 @@ The dashboard shows work orders created and completed per business date over the
   business zone, because MySQL `CONVERT_TZ` with a named zone needs time zone tables that a stock
   container does not load. A period is capped at 366 days, which keeps the chart readable and bounds
   the rows read. A longer dashboard period still shows every figure, with a note instead of the chart.
+
+### ADR-41 PDF reports with JasperReports, compiled at build time (Phase 9)
+The work order report can be downloaded as a printable PDF, next to the CSV.
+- **One query for every format.** `WorkOrderPdfExport` reads rows from `ReportService.export`, the
+  same filters, authorization and ordering as the preview and the CSV, so they cannot disagree. The
+  service formats every value (labels, dates in the business zone); the template only lays them out.
+- **Templates are compiled during the build, not at run time.** By default JasperReports compiles
+  `.jrxml` expressions at run time with the Eclipse JDT compiler. Its `jasperreports-jdt` module brings
+  `ecj` 3.21 (2020), which predates Java 21, and it would put a Java compiler inside the production
+  WAR. Instead, `exec-maven-plugin` runs `src/build/java/CompileReportTemplates.java` in
+  `process-classes`. It compiles `src/main/jasperreports/*.jrxml` with the JDK's own compiler
+  (`JRJavacCompiler`) into `target/classes/reports/*.jasper`. The WAR ships the compiled template and
+  no compiler. A template error fails the build, and a missing template stops the application at
+  startup rather than on the first download.
+- **Fonts are embedded.** The `jasperreports-fonts` extension supplies DejaVu, and every PDF embeds it.
+  Output is therefore identical on a developer machine, in the JRE-only container and on an external
+  Tomcat, and does not depend on fonts installed on the host. A unit test checks the embedded font.
+  The smoke test downloads a PDF from every deployment that CI runs (Compose and external Tomcat).
+- **Bounded memory.** A PDF is built in memory, so one file holds at most 2,000 rows. A larger filter
+  is refused with a 400 problem response before any row is read. The report page hides the PDF
+  button for such a filter and says why. The CSV streams and stays the tool for large extracts.
+- **Text is never markup.** Text fields use JasperReports' default plain-text markup, and expressions
+  only read parameters and fields. Descriptions containing `<b>` or `${…}` are printed literally (unit test).
+- **No `produces` condition on the endpoint.** Spring would apply it to the error response too, so a
+  refusal could become a 406 instead of a readable problem+json. An integration test asks for
+  `application/pdf` and still receives the 400 problem.
+- **Licence.** JasperReports Library is LGPL-3.0. It is used unmodified as a separate library jar, which
+  the LGPL allows in an application under any licence.
 
 ## Technologies deliberately not used
 MongoDB, MSSQL, AngularJS, Vue and Node are not included; they would add surface area without
