@@ -97,6 +97,36 @@
                     <span class="tile-value" th:text="${summary.failedInspectionsInPeriod}">0</span><span class="tile-label">Failed inspections</span></a></li>
             </ul>
 
+            <!--/* Daily trend. The table is the source of truth and works without JavaScript;
+                 dashboard-trend.js draws the chart from it, then folds the table away. */-->
+            <section class="card" aria-labelledby="trend-heading" th:if="${trend}">
+                <h2 id="trend-heading">Work orders created and completed per day</h2>
+                <div id="trend-chart-wrap" hidden>
+                    <ul class="trend-legend" aria-hidden="true">
+                        <li><span class="swatch swatch-created"></span>Created</li>
+                        <li><span class="swatch swatch-completed"></span>Completed</li>
+                    </ul>
+                    <div id="trend-chart" class="trend-chart"></div>
+                </div>
+                <details class="trend-data" open>
+                    <summary>Daily figures</summary>
+                    <table class="table" id="trend-data">
+                        <caption class="visually-hidden">Work orders created and completed per business date</caption>
+                        <thead><tr><th scope="col">Date</th><th scope="col">Created</th><th scope="col">Completed</th></tr></thead>
+                        <tbody>
+                        <tr th:each="d : ${trend.days}" th:attr="data-date=${d.date},data-created=${d.created},data-completed=${d.completed}">
+                            <td><time th:datetime="${d.date}" th:text="${#temporals.format(d.date, 'EEE d MMM yyyy')}">date</time></td>
+                            <td th:text="${d.created}">0</td>
+                            <td th:text="${d.completed}">0</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </details>
+            </section>
+            <p class="muted small" th:if="${trendMaxDays}"
+               th:text="${'The daily chart covers periods of up to ' + trendMaxDays + ' days. Choose a shorter period to see it.'}">
+                The daily chart covers shorter periods.</p>
+
             <div class="three-col">
                 <section class="card" aria-labelledby="overdue-heading">
                     <h2 id="overdue-heading">Most overdue</h2>
@@ -138,5 +168,11 @@
         </th:block>
     </main>
 </div>
+<!--/* Self-hosted (CSP script-src 'self'); the hash pins the vendored file. See docs/vendored-libraries.md. */-->
+<th:block th:if="${trend}">
+    <script th:src="@{/js/vendor/d3-7.9.0.min.js}" defer
+            integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i"></script>
+    <script th:src="@{/js/dashboard-trend.js}" defer></script>
+</th:block>
 </body>
 </html>

@@ -2,11 +2,13 @@ package com.portfolio.assetops.reporting;
 
 import com.portfolio.assetops.common.BusinessCalendar;
 import com.portfolio.assetops.common.BusinessRuleException;
+import com.portfolio.assetops.reporting.ReportDtos.DailyCount;
 import com.portfolio.assetops.reporting.ReportDtos.DateField;
 import com.portfolio.assetops.reporting.ReportDtos.ReportFilter;
 import com.portfolio.assetops.reporting.ReportDtos.ReportRow;
 import com.portfolio.assetops.reporting.ReportDtos.Summary;
 import com.portfolio.assetops.reporting.ReportDtos.TechnicianSummary;
+import com.portfolio.assetops.reporting.ReportDtos.Trend;
 import com.portfolio.assetops.workorder.Priority;
 import com.portfolio.assetops.workorder.WorkOrderStatus;
 import com.portfolio.assetops.workorder.WorkOrderType;
@@ -15,7 +17,10 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +48,8 @@ public class ReportService {
 
     public static final int DEFAULT_PERIOD_DAYS = 30;
     public static final int UPCOMING_DAYS = 30;
+    /** Longest period the daily trend covers. */
+    public static final int MAX_TREND_DAYS = 366;
     /** Upper bound for one CSV export; narrow the filters for more. */
     public static final int MAX_EXPORT_ROWS = 50_000;
 
@@ -107,6 +114,55 @@ public class ReportService {
                 open, assigned, inProgress, open + assigned + inProgress, overdue,
                 ordersByStatus.getOrDefault("COMPLETED", 0L), created, completed, upcoming, failed,
                 awaitingCorrection);
+    }
+
+    /**
+     * Orders created and completed per business date, for the dashboard chart and the API. Same
+     * defaults, filters and period predicates as {@link #summary}, so the totals always agree with it.
+     * Timestamps are bucketed in Java with the business time zone rather than with SQL
+     * {@code CONVERT_TZ}, which needs MySQL's time zone tables and would be wrong across DST changes
+     * in other zones. A period is at most {@value #MAX_TREND_DAYS} days, which also bounds the rows read.
+     */
+    @PreAuthorize(MANAGERS)
+    public Trend dailyTrend(Long siteId, LocalDate from, LocalDate to) {
+        LocalDate periodTo = to == null ? calendar.today() : to;
+        LocalDate periodFrom = from == null ? periodTo.minusDays(DEFAULT_PERIOD_DAYS - 1L) : from;
+        requireOrdered(periodFrom, periodTo);
+        long length = ChronoUnit.DAYS.between(periodFrom, periodTo) + 1;
+        if (length > MAX_TREND_DAYS) {
+            throw new BusinessRuleException("from", "the trend covers at most " + MAX_TREND_DAYS + " days");
+        }
+
+        long[] created = new long[(int) length];
+        long[] completed = new long[(int) length];
+        MapSqlParameterSource p = new MapSqlParameterSource()
+                .addValue("siteId", siteId)
+                .addValue("fromTs", utc(periodFrom))
+                .addValue("toTs", utc(periodTo.plusDays(1)));
+        String site = siteId == null ? "" : " AND a.site_id = :siteId";
+        ZoneId zone = calendar.zone();
+        jdbc.query("""
+                SELECT 'C' k, w.created_at t FROM work_orders w JOIN assets a ON a.id = w.asset_id
+                WHERE w.created_at >= :fromTs AND w.created_at < :toTs""" + site + """
+
+                UNION ALL
+                SELECT 'D' k, w.completed_at t FROM work_orders w JOIN assets a ON a.id = w.asset_id
+                WHERE w.completed_at >= :fromTs AND w.completed_at < :toTs""" + site, p, (ResultSet rs) -> {
+            LocalDate date = rs.getObject("t", LocalDateTime.class).toInstant(ZoneOffset.UTC).atZone(zone)
+                    .toLocalDate();
+            int day = (int) ChronoUnit.DAYS.between(periodFrom, date);
+            if ("C".equals(rs.getString("k"))) {
+                created[day]++;
+            } else {
+                completed[day]++;
+            }
+        });
+
+        List<DailyCount> days = new ArrayList<>(created.length);
+        for (int i = 0; i < created.length; i++) {
+            days.add(new DailyCount(periodFrom.plusDays(i), created[i], completed[i]));
+        }
+        return new Trend(siteId, periodFrom, periodTo, List.copyOf(days));
     }
 
     /** The caller's own work; technicians see only these figures. */

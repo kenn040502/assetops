@@ -2,6 +2,7 @@ package com.portfolio.assetops.reporting;
 
 import com.portfolio.assetops.reporting.ReportDtos.ReportFilter;
 import com.portfolio.assetops.reporting.ReportDtos.Summary;
+import com.portfolio.assetops.reporting.ReportDtos.Trend;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** {@code /api/v1/reports}: dashboard metrics and the CSV export. Admins and supervisors only. */
+/** {@code /api/v1/reports}: dashboard metrics, the daily trend and the CSV export. Admins and supervisors only. */
 @RestController
 @RequestMapping("/api/v1/reports")
 public class ReportApiController {
@@ -31,6 +32,17 @@ public class ReportApiController {
                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return reports.summary(siteId, from, to);
+    }
+
+    /**
+     * Orders created and completed per business date (zero-filled). Same parameters and defaults as
+     * the summary; the period may cover at most {@value ReportService#MAX_TREND_DAYS} days.
+     */
+    @GetMapping("/trend")
+    Trend trend(@RequestParam(required = false) Long siteId,
+                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return reports.dailyTrend(siteId, from, to);
     }
 
     /** Filters: status, siteId, from, to, dateField (DUE, CREATED, COMPLETED). */

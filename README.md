@@ -30,6 +30,7 @@ a WAR to Apache Tomcat 10.1.
 | 5 | Dashboard, reports and audit | **Done** — gate verified (see below) |
 | 6 | Testing, deployment (external Tomcat) and documentation | **Done** — gate verified (see below) |
 | 7 | Optional PHP / Python integrations | **Done**: gate verified (see below) |
+| 8 | Dashboard trend chart (D3.js, progressive enhancement) | **Done**: gate verified (see below) |
 
 ### Phase 1 checklist
 - [x] Maven project with pinned wrapper (Maven 3.9.16), Spring Boot 3.5.16, Java 21, WAR packaging
@@ -368,6 +369,37 @@ GitHub Actions run 48602877334 passed on the Phase 5 commit (`3b5d233`).
   The first run on `c069997` failed only in the PHP suite, because `phpunit.xml` listed an empty
   `tests/Unit` directory, which Git does not track.
 
+### Phase 8 checklist
+Added after Phase 7, to show JavaScript and D3.js used the way the specification asks: as progressive
+enhancement of server-rendered pages (ADR-40).
+- [x] Dashboard chart of work orders **created and completed per business date** over the selected
+      period and site, drawn with D3.js 7.9.0
+- [x] The server renders the figures as an HTML table; `js/dashboard-trend.js` draws the chart from it
+      and folds the table away. Without JavaScript the table stays open, and every page still works
+- [x] No CSP change: D3 is self-hosted, pinned by version and by a Subresource Integrity hash, and
+      checked against the npm registry's published sha512 ([docs/vendored-libraries.md](docs/vendored-libraries.md))
+- [x] Accessible: the chart has a text summary for screen readers, and the line for completed orders
+      is dashed as well as green, so it does not rely on colour
+- [x] `GET /api/v1/reports/trend` returns the same data, from the same service method. It is open to
+      `reports:read` tokens
+- [x] Days are counted in the Asia/Kuching business zone and zero-filled. Periods are capped at 366 days;
+      a longer dashboard period keeps every figure and explains why the chart is missing
+- [x] Tests:
+      - the local-midnight boundary;
+      - the daily totals equal the summary's for 30- and 70-day periods;
+      - validation and access rules;
+      - the page's integrity hash equals the SHA-384 of the vendored file;
+      - the browser test checks that the chart is drawn, with no console errors under the strict CSP
+- [x] 216 automated tests in the Java suite pass (78 unit, 138 integration; the opt-in demo recorder is
+      skipped)
+
+**Phase 8 gate evidence (2026-12-12):**
+- **Tests:** `./mvnw clean verify` → BUILD SUCCESS, 78 unit and 138 integration tests (1 skipped, the
+  opt-in demo recorder), 0 failures, 2 min 41 s. Coverage: 93.1 % of lines, 77.5 % of branches,
+  91.9 % of instructions; `ReportService` 100 % of lines.
+- **Browser:** `WorkOrderWorkflowE2EIT` opened the dashboard in headless Chromium. It found the chart
+  with both lines and its text summary, the table folded away and reopening on click, and no console errors.
+
 ## Quick start (Docker)
 
 Requirements: Docker with Compose v2.
@@ -455,7 +487,7 @@ Base path `/api/v1`, JSON. Errors use RFC 9457 `application/problem+json`. Inter
 | Scope | Endpoints |
 |---|---|
 | any token | `GET /api/v1/me` |
-| `reports:read` | `GET /api/v1/reports/summary`, `GET /api/v1/reports/work-orders.csv` (owner must be admin or supervisor) |
+| `reports:read` | `GET /api/v1/reports/summary`, `GET /api/v1/reports/trend`, `GET /api/v1/reports/work-orders.csv` (owner must be admin or supervisor) |
 | `assets:read` | `GET /api/v1/sites`, `GET /api/v1/assets`, `GET /api/v1/assets/{id}` |
 | `assets:write` | `POST /api/v1/assets` (owner must be admin or supervisor) |
 
@@ -490,6 +522,7 @@ The clients in [integrations/](integrations/) use these tokens: a
 | GET | `/api/v1/inspections/{id}` | any signed-in user | |
 | POST | `/api/v1/inspections/{id}/corrective-order` | admin, supervisor | `{"dueDate":"…","priority":"HIGH","assigneeId":3,"version":0}` → 201 work order; 409 if not FAIL or already corrected |
 | GET | `/api/v1/reports/summary` | admin, supervisor | dashboard figures; `siteId`, `from`, `to` (business dates, default last 30 days) |
+| GET | `/api/v1/reports/trend` | admin, supervisor | orders created and completed per business date (zero-filled); same parameters as the summary, at most 366 days |
 | GET | `/api/v1/reports/work-orders.csv` | admin, supervisor | `status`, `siteId`, `from`, `to`, `dateField` (`DUE` default, `CREATED`, `COMPLETED`); CSV attachment, ≤ 50,000 rows |
 | GET | `/api/v1/audit-events` | admin | `action`, `entityType`, `entityId`, `actorId`, `from`, `to`, `page`, `size`; newest first; read-only |
 

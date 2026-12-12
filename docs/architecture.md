@@ -27,7 +27,7 @@ One deployable WAR, organised by business domain rather than by technical layer:
 | `user` | Accounts, roles, admin user management, `/api/v1/me` |
 | `common` | Shared base entity, exceptions, business calendar, exception-to-response mapping |
 | `asset` | Sites and the asset register: entities, search specification, service, web + REST controllers, demo data |
-| `reporting` | Dashboard metrics, work order report and CSV export |
+| `reporting` | Dashboard metrics and daily trend (D3 chart, Phase 8), work order report and CSV export |
 | `maintenance`, `workorder`, `inspection` | Preventive plans, the work-order lifecycle, inspections |
 | `audit` | Append-only audit trail and its admin page |
 | `apitoken` | Personal API tokens: issue, revoke, authenticate (Phase 7) |
@@ -403,6 +403,28 @@ The session chain is unchanged, so browser API calls still need CSRF tokens.
     the report says so instead of claiming success.
   - **Exit codes:** 0 all fine, 1 rows rejected, 2 aborted.
   - **Drift check:** a test compares its enumerations and code pattern with the Java source.
+
+### ADR-40 JavaScript only as progressive enhancement: a D3 chart drawn from a server-rendered table (Phase 8)
+The dashboard shows work orders created and completed per business date over the selected period.
+- **The table is the source of truth.** The server renders the daily figures as an HTML table inside an
+  open `<details>`, with the values in `data-*` attributes. `js/dashboard-trend.js` reads that table and
+  draws a D3 line chart, then folds the table away. Without JavaScript, or if D3 fails to load, the table
+  stays open, so ADR-10 still holds: nothing depends on the script.
+- **No new request and no CSP change.** The chart needs no API call, so there is no second round trip,
+  no extra authorization path, and nothing for a session or CSRF rule to get wrong. The scripts are
+  self-hosted (`script-src 'self'`), add no inline styles (only classes and SVG attributes), and never
+  evaluate strings. The browser test fails on any console error, so a CSP violation would fail the build.
+- **D3 is vendored and pinned.** `d3-7.9.0.min.js` was taken from the npm tarball after checking it
+  against the registry's published sha512, and the page loads it with a Subresource Integrity hash. An
+  integration test recomputes the file's SHA-384 and compares it with the page, so an upgrade cannot
+  ship with a stale hash ([vendored-libraries.md](vendored-libraries.md)).
+- **One query, two interfaces.** `ReportService.dailyTrend` serves both the dashboard and
+  `GET /api/v1/reports/trend` (covered by the `reports:read` token scope). It uses the same predicates
+  as the summary, and a test checks that the daily totals equal the summary's period figures.
+- **Business dates are bucketed in Java.** Timestamps are read as UTC and converted with the configured
+  business zone, because MySQL `CONVERT_TZ` with a named zone needs time zone tables that a stock
+  container does not load. A period is capped at 366 days, which keeps the chart readable and bounds
+  the rows read. A longer dashboard period still shows every figure, with a note instead of the chart.
 
 ## Technologies deliberately not used
 MongoDB, MSSQL, AngularJS, Vue and Node are not included; they would add surface area without

@@ -18,16 +18,20 @@ import com.portfolio.assetops.reporting.ReportDtos.TechnicianSummary;
 import com.portfolio.assetops.security.AppUserPrincipal;
 import com.portfolio.assetops.user.Role;
 import com.portfolio.assetops.user.User;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -171,6 +175,102 @@ class ReportingIT extends IntegrationTestSupport {
     }
 
     @Test
+    void dailyTrendBucketsByBusinessDateAndAgreesWithTheSummary() throws Exception {
+        String siteId = site.getId().toString();
+        // 00:00 in Kuching on (today - 5) is 16:00 UTC the day before: one order on each side of local midnight.
+        LocalDateTime localMidnight = LocalDateTime.ofInstant(
+                today.minusDays(5).atStartOfDay(BUSINESS_ZONE).toInstant(), ZoneOffset.UTC);
+        order(active1, "OPEN", null, today, localMidnight, "Created at local midnight");
+        order(active1, "OPEN", null, today, localMidnight.minusSeconds(1), "Created one second before");
+
+        JsonNode days = json.readTree(mvc.perform(get("/api/v1/reports/trend").param("siteId", siteId)
+                        .with(user(supervisor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.siteId").value(site.getId()))
+                .andExpect(jsonPath("$.from").value(today.minusDays(29).toString()))
+                .andExpect(jsonPath("$.to").value(today.toString()))
+                .andExpect(jsonPath("$.days.length()").value(30))
+                .andReturn().getResponse().getContentAsString()).get("days");
+
+        assertThat(days.get(0).get("date").asText()).isEqualTo(today.minusDays(29).toString());
+        assertThat(days.get(29).get("date").asText()).isEqualTo(today.toString());
+        assertThat(days.get(29).get("created").asLong()).isEqualTo(6);     // the six fixtures created "now"
+        assertThat(days.get(27).get("completed").asLong()).isEqualTo(1);   // completed two days ago
+        assertThat(days.get(24).get("created").asLong()).isEqualTo(1);     // today - 5: at local midnight
+        assertThat(days.get(23).get("created").asLong()).isEqualTo(1);     // today - 6: one second earlier
+        assertThat(days.get(10).get("created").asLong()).isZero();         // empty days are zero-filled
+
+        // The trend and the summary use the same predicates, so their totals agree for any period.
+        for (int span : new int[] {30, 70}) {
+            String from = today.minusDays(span - 1L).toString();
+            JsonNode summary = json.readTree(mvc.perform(get("/api/v1/reports/summary").param("siteId", siteId)
+                    .param("from", from).with(user(supervisor))).andReturn().getResponse().getContentAsString());
+            JsonNode trend = json.readTree(mvc.perform(get("/api/v1/reports/trend").param("siteId", siteId)
+                    .param("from", from).with(user(supervisor))).andReturn().getResponse().getContentAsString());
+            long created = 0;
+            long completed = 0;
+            for (JsonNode day : trend.get("days")) {
+                created += day.get("created").asLong();
+                completed += day.get("completed").asLong();
+            }
+            assertThat(trend.get("days")).hasSize(span);
+            assertThat(created).as("created, %d days", span).isEqualTo(summary.get("ordersCreatedInPeriod").asLong());
+            assertThat(completed).as("completed, %d days", span)
+                    .isEqualTo(summary.get("ordersCompletedInPeriod").asLong());
+        }
+    }
+
+    @Test
+    void dailyTrendValidatesItsPeriodAndIsForManagersOnly() throws Exception {
+        mvc.perform(get("/api/v1/reports/trend").param("from", today.minusDays(365).toString())
+                        .param("to", today.toString()).with(user(supervisor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days.length()").value(366));
+        mvc.perform(get("/api/v1/reports/trend").param("from", today.minusDays(366).toString())
+                        .param("to", today.toString()).with(user(supervisor)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.from").value("the trend covers at most 366 days"));
+        mvc.perform(get("/api/v1/reports/trend").param("from", today.toString())
+                        .param("to", today.minusDays(1).toString()).with(user(supervisor)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.to").value("must not be before from"));
+        mvc.perform(get("/api/v1/reports/trend").param("from", "yesterday").with(user(supervisor)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/reports/trend").with(user(tech))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/reports/trend")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void dashboardRendersTheTrendTableAndLoadsThePinnedChartScripts() throws Exception {
+        mvc.perform(get("/").param("siteId", site.getId().toString()).with(user(supervisor)))
+                .andExpect(status().isOk())
+                .andExpect(model().attributeExists("trend"))
+                .andExpect(content().string(containsString("id=\"trend-data\"")))
+                .andExpect(content().string(containsString(
+                        "data-date=\"" + today + "\" data-created=\"6\" data-completed=\"0\"")))
+                .andExpect(content().string(containsString("<details class=\"trend-data\" open>")))
+                .andExpect(content().string(containsString("src=\"/js/vendor/d3-7.9.0.min.js\"")))
+                // The Subresource Integrity hash must match the vendored file, or browsers refuse to run it.
+                .andExpect(content().string(containsString("integrity=\"" + sha384("static/js/vendor/d3-7.9.0.min.js") + "\"")))
+                .andExpect(content().string(containsString("src=\"/js/dashboard-trend.js\"")));
+
+        // Too long for a daily chart: the figures still render, the chart and its scripts are left out.
+        mvc.perform(get("/").param("from", today.minusDays(400).toString()).param("to", today.toString())
+                        .with(user(supervisor)))
+                .andExpect(status().isOk())
+                .andExpect(model().attributeExists("summary"))
+                .andExpect(model().attributeDoesNotExist("trend"))
+                .andExpect(model().attribute("trendMaxDays", ReportService.MAX_TREND_DAYS))
+                .andExpect(content().string(containsString("The daily chart covers periods of up to 366 days")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("d3-7.9.0.min.js"))));
+
+        // Technicians' dashboard has no trend.
+        mvc.perform(get("/").with(user(tech)))
+                .andExpect(model().attributeDoesNotExist("trend"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("dashboard-trend.js"))));
+    }
+
+    @Test
     void reportsAreForManagersOnly() throws Exception {
         mvc.perform(get("/api/v1/reports/summary").with(user(tech))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/reports/work-orders.csv").with(user(tech))).andExpect(status().isForbidden());
@@ -227,6 +327,13 @@ class ReportingIT extends IntegrationTestSupport {
     }
 
     // ---- helpers ------------------------------------------------------------------------------
+
+    private static String sha384(String classpathResource) throws Exception {
+        try (InputStream in = new ClassPathResource(classpathResource).getInputStream()) {
+            byte[] digest = MessageDigest.getInstance("SHA-384").digest(in.readAllBytes());
+            return "sha384-" + Base64.getEncoder().encodeToString(digest);
+        }
+    }
 
     private long total(String url) throws Exception {
         String body = mvc.perform(get(url).with(user(supervisor))).andReturn().getResponse().getContentAsString();

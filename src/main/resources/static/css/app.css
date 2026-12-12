@@ -183,3 +183,23 @@ a.tile:focus-visible { outline: none; box-shadow: var(--focus); }
 .compact-list li:last-child { border-bottom: 0; }
 .details-json { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; word-break: break-word; }
 @media (max-width: 1100px) { .three-col { grid-template-columns: 1fr; } }
+
+/* Dashboard daily trend (drawn by js/dashboard-trend.js; the table works without it) */
+.trend-legend { display: flex; gap: 1.25rem; margin: 0 0 .5rem; padding: 0; list-style: none; font-size: .85rem; color: var(--muted); }
+.trend-legend li { display: flex; align-items: center; gap: .4rem; }
+.swatch { display: inline-block; width: 1.5rem; height: 0; border-top: 3px solid; }
+.swatch-created { border-color: var(--primary); }
+.swatch-completed { border-color: var(--green); border-top-style: dashed; }
+.trend-chart { width: 100%; min-height: 240px; }
+.trend-chart svg { display: block; max-width: 100%; height: auto; }
+.trend-axis text { fill: var(--muted); font-size: 12px; }
+.trend-axis path, .trend-axis line { stroke: var(--border); }
+.trend-grid line { stroke: var(--border); stroke-dasharray: 2 3; }
+.trend-line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.trend-line.trend-created { stroke: var(--primary); }
+.trend-line.trend-completed { stroke: var(--green); stroke-dasharray: 6 4; }
+.trend-dots.trend-created { fill: var(--primary); }
+.trend-dots.trend-completed { fill: var(--green); }
+.trend-data { margin-top: .75rem; }
+.trend-data summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.trend-data .table { margin-top: .5rem; }

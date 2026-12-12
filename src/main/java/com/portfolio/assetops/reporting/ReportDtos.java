@@ -5,6 +5,7 @@ import com.portfolio.assetops.workorder.WorkOrderStatus;
 import com.portfolio.assetops.workorder.WorkOrderType;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 
 /** Shapes for the dashboard summary and the work order report. */
@@ -27,6 +28,17 @@ public final class ReportDtos {
             long ordersCreatedInPeriod, long ordersCompletedInPeriod,
             long upcomingMaintenance,
             long failedInspectionsInPeriod, long failuresAwaitingCorrection) {
+    }
+
+    /**
+     * Work orders created and completed on each business date from {@code from} to {@code to}
+     * inclusive, one entry per date (zero-filled). The totals equal the summary's period figures for
+     * the same filters.
+     */
+    public record Trend(Long siteId, LocalDate from, LocalDate to, List<DailyCount> days) {
+    }
+
+    public record DailyCount(LocalDate date, long created, long completed) {
     }
 
     /** A technician's own figures for their dashboard. */

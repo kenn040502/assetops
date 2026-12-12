@@ -25,7 +25,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 /**
  * Landing page. Managers get the operational summary (filterable by site and period) with short
  * lists of what needs attention. Technicians get their own figures and the head of their queue.
- * Every number links to the list that it counts.
+ * Every number links to the list that it counts. The period's daily trend is rendered as a table,
+ * which {@code /js/dashboard-trend.js} turns into a D3 chart when JavaScript is available.
  */
 @Controller
 public class DashboardController {
@@ -73,6 +74,13 @@ public class DashboardController {
         }
         LocalDate today = summary.businessDate();
         model.addAttribute("summary", summary);
+        // The same period as the figures above. A period too long for a daily chart is not an error
+        // on this page: the chart is left out and the page says why.
+        try {
+            model.addAttribute("trend", reports.dailyTrend(site, summary.from(), summary.to()));
+        } catch (BusinessRuleException e) {
+            model.addAttribute("trendMaxDays", ReportService.MAX_TREND_DAYS);
+        }
         model.addAttribute("sites", sites.listAll());
         model.addAttribute("overdue", workOrders.search(
                 new WorkOrderFilter(null, null, null, site, null, null, null, true, null, null, null),

@@ -167,6 +167,18 @@ class WorkOrderWorkflowE2EIT {
             assertThat(history).hasCount(jdbc.queryForObject(
                     "SELECT COUNT(*) FROM work_order_events WHERE work_order_id = ?", Integer.class, orderId));
             sup.shot("verified");
+
+            // The dashboard's D3 chart is drawn from the server-rendered table, under the strict CSP
+            // (a blocked or failing script would also show up in browserErrors below).
+            sup.page.navigate(url("/"));
+            Locator chart = sup.page.locator("#trend-chart svg");
+            assertThat(chart).isVisible();
+            assertThat(chart).hasAttribute("aria-label", Pattern.compile("^Line chart of work orders per day .*"));
+            assertThat(sup.page.locator("#trend-chart path.trend-line")).hasCount(2);
+            assertThat(sup.page.locator("#trend-data")).isHidden(); // folded away once the chart exists
+            sup.page.getByText("Daily figures").click();
+            assertThat(sup.page.locator("#trend-data")).isVisible();
+            sup.shot("dashboard-trend");
             sup.signOut();
         }
 
