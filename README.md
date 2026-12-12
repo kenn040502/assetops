@@ -31,7 +31,7 @@ a WAR to Apache Tomcat 10.1.
 | 6 | Testing, deployment (external Tomcat) and documentation | **Done** — gate verified (see below) |
 | 7 | Optional PHP / Python integrations | **Done**: gate verified (see below) |
 | 8 | Dashboard trend chart (D3.js, progressive enhancement) | **Done**: gate verified (see below) |
-| 9 | PDF report export (JasperReports) | In progress |
+| 9 | PDF report export (JasperReports) | **Done**: gate verified (see below) |
 
 ### Phase 1 checklist
 - [x] Maven project with pinned wrapper (Maven 3.9.16), Spring Boot 3.5.16, Java 21, WAR packaging
@@ -441,6 +441,13 @@ Added to show JasperReports alongside the CSV export (ADR-41).
   91.9 % of instructions; `WorkOrderPdfExport` 89.1 % of lines.
 - **Package:** the WAR contains `WEB-INF/classes/reports/work-orders.jasper`. It contains no `.jrxml`, no
   `ecj` and no `commons-logging`.
+- **Clean checkout:** I exported the commit with `git archive` and started it with Compose as a separate
+  project on port 18080. The smoke test passed every check, including the two PDF checks in the JRE-only
+  image. A PDF of the demo data (6 work orders, 2 flagged overdue) was downloaded and inspected.
+- **Review:** [pull request #1](https://github.com/kenn040502/assetops/pull/1).
+- **CI:** GitHub Actions run 48975457930 passed on `0787dd0` (the pull request). All four jobs passed:
+  Java build and tests, both client suites, external Tomcat (whose smoke test downloads a PDF), and
+  Compose.
 
 ## Quick start (Docker)
 
