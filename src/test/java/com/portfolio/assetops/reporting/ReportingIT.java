@@ -362,20 +362,26 @@ class ReportingIT extends IntegrationTestSupport {
                     created_at, updated_at, version)
                 VALUES (?, ?, 'CORRECTIVE', 'LOW', 'OPEN', 'Bulk fixture', ?, ?, ?, 0)""", batch);
 
-        // Even when the client asks for a PDF, the refusal is a readable problem response, not a 406.
-        mvc.perform(get("/api/v1/reports/work-orders.pdf").param("siteId", big.getId().toString())
-                        .header("Accept", "application/pdf, application/problem+json").with(user(supervisor)))
-                .andExpect(status().isBadRequest())
-                .andExpect(header().string("Content-Type", containsString("application/problem+json")))
-                .andExpect(jsonPath("$.errors.filter").value(containsString(
-                        "at most " + WorkOrderPdfExport.MAX_ROWS + " work orders and these filters match "
-                                + (WorkOrderPdfExport.MAX_ROWS + 1))));
+        try {
+            // Even when the client asks for a PDF, the refusal is a readable problem response, not a 406.
+            mvc.perform(get("/api/v1/reports/work-orders.pdf").param("siteId", big.getId().toString())
+                            .header("Accept", "application/pdf, application/problem+json").with(user(supervisor)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(header().string("Content-Type", containsString("application/problem+json")))
+                    .andExpect(jsonPath("$.errors.filter").value(containsString(
+                            "at most " + WorkOrderPdfExport.MAX_ROWS + " work orders and these filters match "
+                                    + (WorkOrderPdfExport.MAX_ROWS + 1))));
 
-        // The report page offers no PDF for this filter and says why.
-        mvc.perform(get("/reports").param("siteId", big.getId().toString()).with(user(supervisor)))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("work-orders.pdf"))))
-                .andExpect(content().string(containsString("The PDF holds up to " + WorkOrderPdfExport.MAX_ROWS)));
+            // The report page offers no PDF for this filter and says why.
+            mvc.perform(get("/reports").param("siteId", big.getId().toString()).with(user(supervisor)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.not(containsString("work-orders.pdf"))))
+                    .andExpect(content().string(containsString("The PDF holds up to " + WorkOrderPdfExport.MAX_ROWS)));
+        } finally {
+            // The database is shared by every integration test: 2,001 orders due today would push any
+            // unfiltered PDF request in a later test (for example ApiTokenIT) over the limit.
+            jdbc.update("DELETE FROM work_orders WHERE asset_id = ?", assetId);
+        }
     }
 
     @Test
