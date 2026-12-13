@@ -4,4 +4,4 @@ spring:
     cache: false
 logging:
   level:
-    com.portfolio.assetops: DEBUG
+    "[com.portfolio.assetops]": DEBUG

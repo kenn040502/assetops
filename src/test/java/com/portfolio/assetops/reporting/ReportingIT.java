@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import com.portfolio.assetops.IntegrationTestSupport;
 import com.portfolio.assetops.asset.Site;
 import com.portfolio.assetops.reporting.ReportDtos.TechnicianSummary;
@@ -26,6 +28,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -310,6 +313,78 @@ class ReportingIT extends IntegrationTestSupport {
     }
 
     @Test
+    void pdfExportContainsTheFilteredRows() throws Exception {
+        String siteId = site.getId().toString();
+        byte[] pdf = mvc.perform(get("/api/v1/reports/work-orders.pdf").param("siteId", siteId)
+                        .with(user(supervisor)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"work-orders-" + today + ".pdf\""))
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        String text = pdfText(pdf);
+        assertThat(text).contains("Work order report").contains("site " + site.getCode())
+                .contains("7 work orders")
+                .contains(String.valueOf(completedOrder)).contains(String.valueOf(assignedOverdue));
+
+        // The same filters as the CSV: two OPEN orders at this site.
+        assertThat(pdfText(mvc.perform(get("/api/v1/reports/work-orders.pdf").param("siteId", siteId)
+                        .param("status", "OPEN").with(user(supervisor)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray()))
+                .contains("Status: Open").contains("2 work orders");
+    }
+
+    @Test
+    void pdfExportIsForManagersAndValidatesItsFilters() throws Exception {
+        mvc.perform(get("/api/v1/reports/work-orders.pdf").with(user(tech))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/reports/work-orders.pdf")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/reports/work-orders.pdf").param("status", "BOGUS").with(user(supervisor)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/reports/work-orders.pdf").param("from", today.toString())
+                        .param("to", today.minusDays(1).toString()).with(user(supervisor)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.to").value("must not be before from"));
+    }
+
+    @Test
+    void pdfExportRefusesMoreRowsThanItsLimitWithAProblemResponse() throws Exception {
+        Site big = newSite();
+        long assetId = asset("ACTIVE");
+        jdbc.update("UPDATE assets SET site_id = ? WHERE id = ?", big.getId(), assetId);
+        List<Object[]> batch = new ArrayList<>();
+        for (int i = 0; i <= WorkOrderPdfExport.MAX_ROWS; i++) {
+            batch.add(new Object[] {assetId, supervisor.getId(), today, nowUtc, nowUtc});
+        }
+        jdbc.batchUpdate("""
+                INSERT INTO work_orders (asset_id, created_by, type, priority, status, description, due_date,
+                    created_at, updated_at, version)
+                VALUES (?, ?, 'CORRECTIVE', 'LOW', 'OPEN', 'Bulk fixture', ?, ?, ?, 0)""", batch);
+
+        try {
+            // Even when the client asks for a PDF, the refusal is a readable problem response, not a 406.
+            mvc.perform(get("/api/v1/reports/work-orders.pdf").param("siteId", big.getId().toString())
+                            .header("Accept", "application/pdf, application/problem+json").with(user(supervisor)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(header().string("Content-Type", containsString("application/problem+json")))
+                    .andExpect(jsonPath("$.errors.filter").value(containsString(
+                            "at most " + WorkOrderPdfExport.MAX_ROWS + " work orders and these filters match "
+                                    + (WorkOrderPdfExport.MAX_ROWS + 1))));
+
+            // The report page offers no PDF for this filter and says why.
+            mvc.perform(get("/reports").param("siteId", big.getId().toString()).with(user(supervisor)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.not(containsString("work-orders.pdf"))))
+                    .andExpect(content().string(containsString("The PDF holds up to " + WorkOrderPdfExport.MAX_ROWS)));
+        } finally {
+            // The database is shared by every integration test: 2,001 orders due today would push any
+            // unfiltered PDF request in a later test (for example ApiTokenIT) over the limit.
+            jdbc.update("DELETE FROM work_orders WHERE asset_id = ?", assetId);
+        }
+    }
+
+    @Test
     void csvFiltersByStatusAndDate() throws Exception {
         String siteId = site.getId().toString();
         assertThat(csvRows("siteId=" + siteId + "&status=OPEN")).isEqualTo(2);
@@ -323,10 +398,25 @@ class ReportingIT extends IntegrationTestSupport {
         mvc.perform(get("/reports").param("siteId", siteId).param("status", "OPEN").with(user(supervisor)))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("total", 2L))
-                .andExpect(content().string(containsString("/api/v1/reports/work-orders.csv?status=OPEN&amp;siteId=" + siteId)));
+                .andExpect(content().string(containsString("/api/v1/reports/work-orders.csv?status=OPEN&amp;siteId=" + siteId)))
+                .andExpect(content().string(containsString("/api/v1/reports/work-orders.pdf?status=OPEN&amp;siteId=" + siteId)));
     }
 
     // ---- helpers ------------------------------------------------------------------------------
+
+    private static String pdfText(byte[] pdf) throws Exception {
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            StringBuilder text = new StringBuilder();
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                text.append(extractor.getTextFromPage(page)).append(System.lineSeparator());
+            }
+            return text.toString();
+        } finally {
+            reader.close();
+        }
+    }
 
     private static String sha384(String classpathResource) throws Exception {
         try (InputStream in = new ClassPathResource(classpathResource).getInputStream()) {

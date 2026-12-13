@@ -1,0 +1,109 @@
+<!--
+  Work order report, A4 landscape. Compiled at build time to target/classes/reports/work-orders.jasper
+  (src/build/java/CompileReportTemplates.java). Every field is a pre-formatted String prepared by
+  WorkOrderPdfExport, so the template holds layout only: no business rules, dates or time zones.
+  Fonts are DejaVu from the jasperreports-fonts extension and are embedded in the PDF.
+-->
+<jasperReport name="WorkOrders" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="786" leftMargin="28" rightMargin="28" topMargin="28" bottomMargin="24">
+	<property name="net.sf.jasperreports.export.pdf.metadata.title" value="Work order report"/>
+	<property name="net.sf.jasperreports.export.pdf.display.metadata.title" value="true"/>
+	<style name="Base" default="true" fontName="DejaVu Sans" fontSize="8.0" forecolor="#1D2530"/>
+	<style name="Header" fontName="DejaVu Sans" fontSize="8.0" bold="true" forecolor="#FFFFFF" backcolor="#1F5FA8" mode="Opaque"/>
+	<style name="Muted" fontName="DejaVu Sans" fontSize="8.0" forecolor="#5B6573"/>
+	<style name="Alert" fontName="DejaVu Sans" fontSize="8.0" bold="true" forecolor="#A52525"/>
+	<parameter name="FilterSummary" class="java.lang.String"/>
+	<parameter name="GeneratedAt" class="java.lang.String"/>
+	<field name="id" class="java.lang.String"/>
+	<field name="asset" class="java.lang.String"/>
+	<field name="site" class="java.lang.String"/>
+	<field name="type" class="java.lang.String"/>
+	<field name="priority" class="java.lang.String"/>
+	<field name="status" class="java.lang.String"/>
+	<field name="overdue" class="java.lang.String"/>
+	<field name="due" class="java.lang.String"/>
+	<field name="assignee" class="java.lang.String"/>
+	<field name="description" class="java.lang.String"/>
+	<title height="58">
+		<element kind="staticText" x="0" y="0" width="786" height="24" fontSize="16.0" bold="true">
+			<text><![CDATA[Work order report]]></text>
+		</element>
+		<element kind="textField" x="0" y="24" width="786" height="14" fontSize="9.0" textAdjust="StretchHeight" blankWhenNull="true">
+			<expression><![CDATA[$P{FilterSummary}]]></expression>
+		</element>
+		<element kind="textField" positionType="Float" x="0" y="38" width="786" height="12" blankWhenNull="true" style="Muted">
+			<expression><![CDATA[$P{GeneratedAt}]]></expression>
+		</element>
+	</title>
+	<columnHeader height="18">
+		<element kind="staticText" x="0" y="0" width="40" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[#]]></text><box leftPadding="4"/></element>
+		<element kind="staticText" x="40" y="0" width="140" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[Asset]]></text><box leftPadding="4"/></element>
+		<element kind="staticText" x="180" y="0" width="50" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[Site]]></text><box leftPadding="4"/></element>
+		<element kind="staticText" x="230" y="0" width="66" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[Type]]></text><box leftPadding="4"/></element>
+		<element kind="staticText" x="296" y="0" width="56" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[Priority]]></text><box leftPadding="4"/></element>
+		<element kind="staticText" x="352" y="0" width="80" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[Status]]></text><box leftPadding="4"/></element>
+		<element kind="staticText" x="432" y="0" width="50" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[Overdue]]></text><box leftPadding="4"/></element>
+		<element kind="staticText" x="482" y="0" width="64" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[Due date]]></text><box leftPadding="4"/></element>
+		<element kind="staticText" x="546" y="0" width="96" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[Assignee]]></text><box leftPadding="4"/></element>
+		<element kind="staticText" x="642" y="0" width="144" height="18" vTextAlign="Middle" style="Header"><text><![CDATA[Description]]></text><box leftPadding="4"/></element>
+	</columnHeader>
+	<detail>
+		<band height="16">
+			<element kind="textField" x="0" y="0" width="40" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true">
+				<expression><![CDATA[$F{id}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+			<element kind="textField" x="40" y="0" width="140" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true">
+				<expression><![CDATA[$F{asset}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+			<element kind="textField" x="180" y="0" width="50" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true">
+				<expression><![CDATA[$F{site}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+			<element kind="textField" x="230" y="0" width="66" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true">
+				<expression><![CDATA[$F{type}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+			<element kind="textField" x="296" y="0" width="56" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true">
+				<expression><![CDATA[$F{priority}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+			<element kind="textField" x="352" y="0" width="80" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true">
+				<expression><![CDATA[$F{status}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+			<element kind="textField" x="432" y="0" width="50" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true" style="Alert">
+				<expression><![CDATA[$F{overdue}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+			<element kind="textField" x="482" y="0" width="64" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true">
+				<expression><![CDATA[$F{due}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+			<element kind="textField" x="546" y="0" width="96" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true">
+				<expression><![CDATA[$F{assignee}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+			<element kind="textField" x="642" y="0" width="144" height="16" stretchType="ContainerHeight" textAdjust="StretchHeight" blankWhenNull="true">
+				<expression><![CDATA[$F{description}]]></expression>
+				<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#DFE3E8"/></box>
+			</element>
+		</band>
+	</detail>
+	<pageFooter height="18">
+		<element kind="staticText" x="0" y="4" width="400" height="12" style="Muted">
+			<text><![CDATA[AssetOps · work order report]]></text>
+		</element>
+		<element kind="textField" x="586" y="4" width="160" height="12" hTextAlign="Right" style="Muted">
+			<expression><![CDATA["Page " + $V{PAGE_NUMBER} + " of"]]></expression>
+		</element>
+		<element kind="textField" x="746" y="4" width="40" height="12" evaluationTime="Report" style="Muted">
+			<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+	<summary height="24">
+		<element kind="textField" x="0" y="8" width="786" height="14" bold="true">
+			<expression><![CDATA[$V{REPORT_COUNT} == 1 ? "1 work order" : $V{REPORT_COUNT} + " work orders"]]></expression>
+		</element>
+	</summary>
+</jasperReport>

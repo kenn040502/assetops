@@ -26,6 +26,9 @@
              and logs "upgrade recommended" against MySQL 8.4. Verified by FlywayMigrationIT. -->
         <flyway.version>11.20.3</flyway.version>
         <playwright.version>1.65.2</playwright.version>
+        <!-- LGPL-3.0, used unmodified as a library. Templates are compiled at build time (see the
+             compile-report-templates execution), so the Eclipse JDT compiler module is not needed. -->
+        <jasperreports.version>7.1.1</jasperreports.version>
         <jacoco.version>0.8.16</jacoco.version>
         <!-- Empty default so @{argLine} resolves when no coverage agent contributes to it. -->
         <argLine/>
@@ -89,6 +92,51 @@
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>${springdoc.version}</version>
+        </dependency>
+        <!-- PDF export of the work order report (Phase 9, ADR-41). -->
+        <dependency>
+            <groupId>net.sf.jasperreports</groupId>
+            <artifactId>jasperreports</artifactId>
+            <version>${jasperreports.version}</version>
+            <exclusions>
+                <!-- Spring's spring-jcl already provides the Commons Logging API. -->
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>net.sf.jasperreports</groupId>
+            <artifactId>jasperreports-pdf</artifactId>
+            <version>${jasperreports.version}</version>
+            <exclusions>
+                <!-- Spring's spring-jcl already provides the Commons Logging API. -->
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- DejaVu fonts as a JasperReports font extension: embedded in every PDF, so output does not
+             depend on fonts installed on the server or in the container. -->
+        <dependency>
+            <groupId>net.sf.jasperreports</groupId>
+            <artifactId>jasperreports-fonts</artifactId>
+            <version>${jasperreports.version}</version>
+            <exclusions>
+                <!-- Spring's spring-jcl already provides the Commons Logging API. -->
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- Generates metadata for the assetops.* settings (IDE completion and validation). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
         </dependency>
 
         <!-- Provided by an external Tomcat 10.1 when deployed as a WAR;
@@ -172,6 +220,27 @@
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.8.0</version>
                 <executions>
+                    <!-- Compiles src/main/jasperreports/*.jrxml to target/classes/reports/*.jasper with the
+                         JDK's own compiler, so the runtime needs no Java compiler (ADR-41). -->
+                    <execution>
+                        <id>compile-report-templates</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>java</executable>
+                            <classpathScope>compile</classpathScope>
+                            <arguments>
+                                <argument>-Djava.awt.headless=true</argument>
+                                <argument>-classpath</argument>
+                                <classpath/>
+                                <argument>${project.basedir}/src/build/java/CompileReportTemplates.java</argument>
+                                <argument>${project.basedir}/src/main/jasperreports</argument>
+                                <argument>${project.build.outputDirectory}/reports</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>install-playwright-chromium</id>
                         <phase>pre-integration-test</phase>
